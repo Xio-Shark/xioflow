@@ -131,6 +131,9 @@ Every harness also supports a `:wrap` variant (`claude:wrap`, `codex:wrap`, `gem
 
 ## Other experiments in this directory
 
+- [`writeback/`](writeback/README.md): minimal safe-writeback prototype (`attempt({ script, service?, accept })`), atomic repo lock + CAS retest, dual VFS/`atime` read-set coherence, 8-scenario deterministic comparison ([`writeback/REPORT.md`](writeback/REPORT.md)), and paired LLM harness ([`writeback/llm-benchmark.mjs`](writeback/llm-benchmark.mjs)).
+- [`interaction/`](interaction/README.md): agent system-wait and fresh-observation studies ([`interaction/RESEARCH-RESULTS.md`](interaction/RESEARCH-RESULTS.md)).
+- [`paper/`](paper/multirepo-benchmark.mjs): 30-task multi-language concurrency and fault-injection benchmark ([`paper/multirepo-tasks.mjs`](paper/multirepo-tasks.mjs)).
 - [Observation-aware recovery](observation/RECOVERY.md): prior art and E4, a deterministic comparison of whole-task restart with valid-prefix reuse. Includes reconstruction costs; no real-model savings claim.
 - [`observation/wrap-cure-benchmark.mjs`](observation/wrap-cure-benchmark.mjs): deterministic 10-turn multi-file refactoring recovery and `--shadow --gate` / `xio race` benchmark through `xio wrap` (results in [`reports/wrap-before-after.md`](reports/wrap-before-after.md)).
 - `observation/` measures how many of xiocode's parallel-edit conflicts are false conflicts, by replaying a worker's recorded observations on the workspace as it is when its commit is refused.
