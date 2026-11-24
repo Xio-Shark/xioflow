@@ -3,7 +3,8 @@ import path from 'node:path';
 
 const registryPath = path.resolve('spec/isa-v1/registry.json');
 const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
-const generatedOpcodeSource = fs.readFileSync(path.resolve('src/isa/opcodes.generated.ts'), 'utf8');
+const generatedOpcodeSource = fs.readFileSync(path.resolve('src/capability/opcodes.generated.ts'), 'utf8');
+const isaOpcodeSource = fs.readFileSync(path.resolve('src/isa/opcodes.generated.ts'), 'utf8');
 
 const requiredFields = [
   'op',
@@ -98,6 +99,8 @@ const generatedOpcodeMatch = /ISA_V1_OPCODES = (\[[\s\S]*?\]) as const/u.exec(ge
 if (!generatedOpcodeMatch) throw new Error('generated opcode source is missing ISA_V1_OPCODES');
 const generatedOps = JSON.parse(generatedOpcodeMatch[1]);
 if (JSON.stringify(generatedOps) !== JSON.stringify(actualOps)) throw new Error('generated opcode types drifted from registry');
+const isaOpcodeReExport = /^export \{ ISA_V1_OPCODES, type Opcode \} from '\.\.\/capability\/opcodes\.generated\.js';$/mu;
+if (!isaOpcodeReExport.test(isaOpcodeSource)) throw new Error('ISA opcode module must re-export the kernel opcode catalog');
 const instructionSchema = schemaDocuments.get('instruction.schema.json');
 const instructionOps = instructionSchema?.properties?.op?.enum;
 if (!Array.isArray(instructionOps) || instructionOps.length !== expectedOps.length || instructionOps.some((op) => !expectedOps.includes(op))) {

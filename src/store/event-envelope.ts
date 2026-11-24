@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '../isa/types.js';
+import type { JsonObject, JsonValue } from '../types.js';
 
 export type EventSensitivity = 'public' | 'internal' | 'sensitive' | 'secret';
 

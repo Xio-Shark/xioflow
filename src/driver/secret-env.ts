@@ -1,5 +1,5 @@
 import { Transform, type Readable } from 'node:stream';
-import type { SecretRef } from '../isa/types.js';
+import type { SecretRef } from '../types.js';
 import type { SecretResolutionContext, SecretResolver, StructuredCommand } from './types.js';
 
 export class SecretResolutionError extends Error {

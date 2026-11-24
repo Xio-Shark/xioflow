@@ -7,7 +7,7 @@ import {
 } from '../types.js';
 import { resolveRealPath, isPathContained } from './path-utils.js';
 import { SqliteStore } from '../store/sqlite.js';
-import { ISA_V1_OPCODES } from '../isa/opcodes.generated.js';
+import { ISA_V1_OPCODES } from './opcodes.generated.js';
 
 export const DEFAULT_CAPABILITY_LIMITS: CapabilityLimits = Object.freeze({
   cpuMs: 315_360_000_000,

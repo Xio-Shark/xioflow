@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 
-it('keeps generated opcode source byte-identical to the existing generator output', () => {
+it('keeps the kernel opcode catalog and ISA re-export byte-identical to generator output', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xio-isa-generated-drift-'));
   try {
@@ -14,9 +14,10 @@ it('keeps generated opcode source byte-identical to the existing generator outpu
       cwd: temporaryRoot, encoding: 'utf8', timeout: 10_000,
     });
     expect({ exit: generated.status, error: generated.error?.message, stderr: generated.stderr }).toEqual({ exit: 0, error: undefined, stderr: '' });
-    const relativePath = 'src/isa/opcodes.generated.ts';
-    expect(fs.readFileSync(path.join(root, relativePath), 'utf8'))
-      .toBe(fs.readFileSync(path.join(temporaryRoot, relativePath), 'utf8'));
+    for (const relativePath of ['src/capability/opcodes.generated.ts', 'src/isa/opcodes.generated.ts']) {
+      expect(fs.readFileSync(path.join(root, relativePath), 'utf8'))
+        .toBe(fs.readFileSync(path.join(temporaryRoot, relativePath), 'utf8'));
+    }
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

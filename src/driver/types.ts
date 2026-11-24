@@ -1,5 +1,4 @@
-import { IdentityVerificationResult, ResourceBudget } from '../types.js';
-import type { SecretRef } from '../isa/types.js';
+import type { IdentityVerificationResult, ResourceBudget, SecretRef } from '../types.js';
 import type { VfsSyscallEvents } from './vfs-trace.js';
 
 export type { VfsSyscallEvents } from './vfs-trace.js';

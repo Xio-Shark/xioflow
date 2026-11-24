@@ -1,9 +1,7 @@
+import type { JsonObject, JsonValue, SecretRef } from '../types.js';
 import type { Opcode } from './opcodes.generated.js';
 
-/** JSON values accepted by the ISA encodings. BigInt, undefined and binary values are excluded. */
-export type JsonPrimitive = string | number | boolean | null;
-export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
-export interface JsonObject { [key: string]: JsonValue; }
+export type { JsonPrimitive, JsonValue, JsonObject, SecretRef } from '../types.js';
 
 export type IsaVersion = 'xio/1' | `xio/1.${number}`;
 export type SchemaVersion = `${number}.${number}`;
@@ -23,7 +21,6 @@ export type SnapshotRef = `snapshot:${string}`;
 export type TransactionRef = `transaction:${string}`;
 export type LeaseRef = `lease:${string}`;
 export type ResumeToken = `resume:${string}`;
-export type SecretRef = `secret:${string}`;
 export type EventCursor = `event:${string}`;
 export type ArtifactCursor = `cursor:${string}`;
 

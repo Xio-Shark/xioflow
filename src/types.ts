@@ -2,6 +2,13 @@
  * xioflow 核心领域模型与实体契约
  */
 
+/** JSON values shared by kernel event envelopes and ISA encodings. */
+export type JsonPrimitive = string | number | boolean | null;
+export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
+export interface JsonObject { [key: string]: JsonValue; }
+
+export type SecretRef = `secret:${string}`;
+
 /**
  * 逻辑工作单元
  */
