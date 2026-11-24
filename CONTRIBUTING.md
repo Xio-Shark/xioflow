@@ -30,7 +30,7 @@ pnpm verify:package   # packs, installs into a clean project, runs the embedder 
 ## Pull requests
 
 - One behaviour change per PR, with the commands you ran and their real output in the description.
-- If the public API changes, update `README.md`, `CHANGELOG.md` and the mapping notes in `ARCHITECTURE.md`.
+- If the public API changes, update the [English guide](docs/GUIDE.md), [Chinese guide](docs/GUIDE.zh-CN.md), `CHANGELOG.md`, and the [architecture mapping notes](docs/ARCHITECTURE.md).
 - Please do not bump the version or push tags in a feature PR.
 
 ## Releases

@@ -1,6 +1,6 @@
 /**
- * Structural sync guard between ARCHITECTURE.md (authoritative, Chinese) and
- * ARCHITECTURE.en.md (English mirror).
+ * Structural sync guard between docs/ARCHITECTURE.md (authoritative, Chinese) and
+ * docs/ARCHITECTURE.en.md (English mirror).
  *
  * The two documents carry different heading text by design; what must not
  * drift is the *structure*: the same section numbers present, in the same
@@ -16,8 +16,8 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const files = {
-  zh: path.join(root, 'ARCHITECTURE.md'),
-  en: path.join(root, 'ARCHITECTURE.en.md'),
+  zh: path.join(root, 'docs', 'ARCHITECTURE.md'),
+  en: path.join(root, 'docs', 'ARCHITECTURE.en.md'),
 };
 
 function headingIds(file) {
@@ -47,7 +47,7 @@ if (serialize(zh) === serialize(en)) {
 // Report the first divergence with context, then the full diff summary.
 const zhLines = serialize(zh).split('\n');
 const enLines = serialize(en).split('\n');
-console.error('doc-sync: ARCHITECTURE.md and ARCHITECTURE.en.md heading trees differ.');
+console.error('doc-sync: docs/ARCHITECTURE.md and docs/ARCHITECTURE.en.md heading trees differ.');
 let firstDiff = -1;
 for (let index = 0; index < Math.max(zhLines.length, enLines.length); index += 1) {
   if (zhLines[index] !== enLines[index]) {

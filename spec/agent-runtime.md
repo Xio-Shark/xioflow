@@ -1,4 +1,6 @@
-# Experimental agent runtime
+# Experimental agent runtime (Archived / Removed)
+
+> **Archived on 2026-11-14 (`1bf7081`)**: `AgentRuntime` (`src/agents/*`, `tests/agents/*`, and `scripts/agent-soak.mjs`) was removed during the v2 OS Medium refactor in favor of `KernelMedium` / `SessionView` and the `WorkspaceArbiterServer` UDS micro-arbiter. This document is kept solely as a historical specification record. See [Current implementation contract](current-contract.md) for active surfaces.
 
 `AgentRuntime` owns agent identity, task input, parent relationships, dispatch,
 checkpoints and step budgets inside an `ExecutionDomain`. A distribution supplies

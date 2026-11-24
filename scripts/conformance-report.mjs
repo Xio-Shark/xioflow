@@ -64,7 +64,7 @@ export function reportStatus({ executed, exitCode, results, errors, skipped }) {
 }
 
 function readInputs() {
-  const catalogSource = fs.readFileSync(path.join(root, 'ARCHITECTURE.md'), 'utf8');
+  const catalogSource = fs.readFileSync(path.join(root, 'docs', 'ARCHITECTURE.md'), 'utf8');
   const suiteSource = fs.readFileSync(path.join(root, 'src/testing/contract-suite.ts'), 'utf8');
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });

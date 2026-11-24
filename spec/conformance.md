@@ -1,7 +1,7 @@
 # Conformance entry
 
 The conformance suite is the black-box contract harness of
-[ARCHITECTURE §7](../ARCHITECTURE.md). It answers one question: does an
+[ARCHITECTURE §7](../docs/ARCHITECTURE.md). It answers one question: does an
 implementation's *stated* execution behavior match what *actually happens* to
 processes, files and journals? It is part of the ABI (§0.2 Decision 5).
 
@@ -12,8 +12,8 @@ implementation, and how to declare the result.
 
 The suite drives a consumer context (`ExecutionDomain` + `PlatformDriver` +
 `ProcessSupervisor`) through 67 numbered contracts (the authoritative list is
-[ARCHITECTURE §7.2](../ARCHITECTURE.md#72-契约清单) /
-[EN](../ARCHITECTURE.en.md#72-conformance-contract-inventory)). Assertions are
+[ARCHITECTURE §7.2](../docs/ARCHITECTURE.md#72-契约清单) /
+[EN](../docs/ARCHITECTURE.en.md#72-conformance-contract-inventory)). Assertions are
 made only on returned facts and journal events — never on implementation
 internals. Process behavior comes from the tagged fixtures used inside the
 tests, so every implementation faces the same process behaviors.

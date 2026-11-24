@@ -36,6 +36,6 @@ Exit strategy and success condition:
 | RFC-0003 | Windows or remote execution driver | queued | Platform facts, containment, artifact/secret transport, and runnable conformance evidence are defined before API work |
 | RFC-0004 | Network, MCP-service, or model-provider external opcodes | queued | Secret handling, audit redaction, retry/non-replay semantics, capability limits, and a driver contract are accepted |
 
-The historical design sections in `ARCHITECTURE.md` and `ROADMAP.md` remain
-useful references for these entries, but they do not expand the v1 critical
-path or the stable package contract.
+The historical design sections in the [architecture](../../docs/ARCHITECTURE.md)
+and [roadmap](../../docs/ROADMAP.md) remain useful references for these entries,
+but they do not expand the v1 critical path or the stable package contract.

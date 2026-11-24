@@ -2,50 +2,44 @@
 
 Use this page to separate implemented behavior from the target architecture.
 The package remains pre-1.0; documented guarantees are not a frozen cross-language ABI.
-See `CHANGELOG.md` for the boundary between releases and unreleased local changes.
+See [Unreleased](../CHANGELOG.md#unreleased) for changes in this checkout.
+The [Kernel ABI v1 specification](kernel-abi-v1.md) defines the target syscall
+semantics and the evidence required to replace the reference runtime.
 
-## XIO-ISA v1 scope (Gate 0)
+## Scope & maturity tiers (updated 2026-11-24)
 
-The v1 target is a local execution kernel for Node.js coding-agent workloads on
-POSIX hosts. The reference implementation is the embedded TypeScript package
-running in one host process, with Node.js `>=22.13` on Linux or macOS as the
-supported baseline. WSL2 reports the capabilities of its Linux driver. Windows,
-remote execution, and cross-process arbitration of one workspace are outside the
-v1 critical path; historical designs for those directions remain explicitly
-deferred in the [RFC queue](rfc/README.md).
+The package target is a local execution kernel and OS medium for Node.js coding-agent workloads on POSIX hosts (`Node.js >= 22.13` on Linux or macOS; WSL2 reports the capabilities of its Linux driver). Windows and remote execution remain outside the v1 critical path; historical designs for those directions remain deferred in the [RFC queue](rfc/README.md).
 
-The detailed Core/stdlib/adapter/research boundary table and routing rules are
-in [XIO-ISA v1 scope](isa-v1/scope.md). Core owns execution facts, capabilities,
-leases, journal, recovery, and result semantics. Stdlib only builds Programs;
-adapters only translate transports and render results; research code cannot
-change stable ISA or journal meaning without an accepted RFC.
+The repository currently maintains four distinct maturity tiers — do not treat preview or research layers as stable kernel ABI guarantees:
 
-The four independent version domains and the `xio/1`/`xio/1.x` compatibility
-rules are frozen in [XIO-ISA v1 versioning](isa-v1/versioning.md). The current
-package is `0.8.0`; that package version is not an ISA or schema version.
+1. **Stable core kernel** (`ExecutionDomain`, `ProcessSupervisor`, `RecoveryEngine`, `NodePlatformDriver`, `ReaperPlatformDriver`, `CgroupPlatformDriver`, `GitShadowSnapshotDriver`, confinement drivers): covered by the numbered contract suite, crash-point matrix and TLA+ model.
+2. **Active OS medium, micro-arbiter & CLI gateway** (`KernelMedium`, `SessionView`, `connectWorkspace` / `WorkspaceArbiterServer`, `@xioflow/kernel/surface`, `@xioflow/kernel/wrap`, `xio wrap` / `race` / `trace` / `fork` / `mcp`): actively maintained pre-1.0 product layers built on top of the core kernel. Note that `xio wrap` relies on upstream CLI env/config formats and timeout windows and may require adapter updates when external CLIs change.
+3. **Preview (frozen scope)** (`@xioflow/kernel/isa`, `spec/isa-v1/`): limited to `workspace.snapshot`, `workspace.rollback`, `control.status` and `control.health`; all other opcodes and transactions return `unsupported`. No further ISA expansion is scheduled without an explicit RFC and external adoption signal.
+4. **Research & evaluation prototypes** (`audit/`, `benchmarks/`): not shipped in the npm package and not part of the stable contract (for example, `audit/writeback/` explores a minimal 585 B single-tool safe-writeback surface as an alternative to the heavier 4-tool surface).
+
+The four independent ISA version domains and the `xio/1`/`xio/1.x` compatibility
+rules are recorded in [XIO-ISA v1 versioning](isa-v1/versioning.md). This checkout
+uses package version `0.8.0`. [The root SDK](../src/index.ts) exposes up to 15
+runtime symbols. The ISA preview and the surface, wrap, and OTel adapters use
+the subpaths declared in [package.json](../package.json).
 
 | Layer | Current implementation | Boundary |
 | --- | --- | --- |
 | Execution core | Embedded TypeScript/Node.js, SQLite journal, domain ownership/epoch fencing, intent-first operations, idempotent operation IDs, supervised stop/recovery | Unknown outcomes retain leases and require adjudication; no automatic side-effect replay |
 | Platform drivers | Node process groups; native reaper; Linux delegated cgroup v2 | Capabilities differ by driver; only claim containment/limits the selected driver proves; the fixed observation/stop/rollback/crash boundary is in [the driver contract](isa-v1/driver-contract.md) |
 | Workspace transactions | Git-backed forks, read/write conflict detection, optional observation replay and reconstruction | External writers and unobserved reads limit guarantees; transactions are not a universal filesystem lock |
-| Experimental AgentRuntime | Cooperative quanta, task-tree cancellation and joins, persistent checkpoints, shared Run budgets, bounded outstanding managed commands, shutdown barrier | No forced JavaScript preemption, provider/token/cost implementation, detached-work ownership or cross-host scheduling; scheduling-versus-policy line (2026-10-13, Decision 6): the kernel owns when/whether execution happens, never what the work is or what counts as acceptance |
-| Evidence-gated dispatch | Optional validator; optional host revision sampled around validation and journaled with dispatch | The host supplies a trustworthy revision and isolation; a dispatch check does not cover subsequent awaits or command resource queues |
+| OS Medium & Micro-Arbiter | `KernelMedium` (6 orthogonal syscalls), `SessionView` causal read/edit tracking, on-demand local `0600` UDS `WorkspaceArbiterServer` (`connectWorkspace`) | Same-host local UDS sharing only; not a remote or cross-language daemon; relies on the same underlying SQLite domain and single-writer lock inside the arbiter host |
+| Model Surface & CLI Wrap | `@xioflow/kernel/surface` (4 tools: `run`, `edit`, `inspect`, `branch`), `@xioflow/kernel/wrap` (`xio wrap`, wire proxy, shell shim, HTTP-304 cache, `--shadow --gate`, `xio race`) | Pre-1.0 ergonomics layer; 4-tool surface increases prompt token usage in multi-turn runs (see `audit/paper/results/multirepo-30tasks.json`); `xio wrap` couples to external CLI wire/config conventions |
+| XIO-ISA (preview, frozen) | `@xioflow/kernel/isa`, CLI `plan`/`execute`, MCP `execute` | Only `workspace.snapshot`, `workspace.rollback`, `control.status`, `control.health` bound; other opcodes and transactions return `unsupported` |
 | Distribution | Models, prompts, tools, authorization policy, task decomposition and acceptance | Host adapters consume kernel facts and decide business success |
-
-`AgentRuntime` and the supervisor can be used independently. A host that bypasses
-the managed Agent command context also bypasses its scope and Run admission limits.
-Configure domain concurrency and process resource budgets for those paths.
 
 ## Domain ownership across processes
 
-Arbitration is bounded by the host process. One acquired `ExecutionDomain`
-arbitrates all supervisor entry points in that process; a second, separate
-process acquiring the same workspace domain fails with `DomainLockedError`.
-Cross-process arbitration is not provided: the daemon direction was abandoned
-on 2026-10-13 (revival conditions in the roadmap appendix). Hosts that need
-concurrent agents on one repository should split domains per worktree
-(xiocode's worktree isolation is the reference pattern) or serialize access.
+`ExecutionDomain.acquire` itself enforces a single owning host process per domain directory; a second process calling `ExecutionDomain.acquire` directly on the same domain fails explicitly with `DomainLockedError`.
+
+When multiple local Node.js clients (CLI, MCP server, IDE/sub-agents) need to share one workspace ledger without lock contention, `connectWorkspace()` (`src/arbiter/`) spawns or attaches to an on-demand, owner-only (`0600`) Unix Domain Socket Micro-Arbiter (`WorkspaceArbiterServer` / `WorkspaceArbiterClient`) that owns the single `ExecutionDomain`, coordinates `SessionView` causal reads across clients, and auto-exits when idle.
+
+The historical standalone cross-language daemon (`xioflowd`, former ROADMAP P4) and non-Node language bindings remain abandoned (see ROADMAP Appendix A). Hosts that want strict per-agent filesystem isolation without sharing a single working tree should still use separate git worktrees (`--shadow` / `beginWorkspaceTransaction`).
 
 `executeProcess` and `quickRun` return `ProcessExecutionResult`, the union of a
 determinate process result and `IndeterminateResult`. TypeScript callers must
@@ -287,36 +281,31 @@ Regressions: `tests/supervisor/recovery-evidence.test.ts` and
 `tests/fault/spawn-evidence.test.ts` (real SIGKILL before identity registration,
 including a completed file side effect).
 
-## Experimental API changes in this worktree
+## Removed experimental APIs
 
-- `parentId` now defines a fail-fast task scope. Parent completion joins children
-  through `waiting`; cancellation of a member cancels and joins its whole root.
-- Run defaults are 10,000 steps, 1,024 lifetime agents and 64 outstanding commands.
-  Persisted limits and spent budgets survive reopening and restoration.
-- `workspaceVersion` can bind validation to a host-supplied revision at dispatch.
-- Shutdown closes admission before settlement. A non-cooperative callback can
-  keep shutdown pending; an indeterminate process does not become a confirmed stop.
-
-See [Agent runtime](agent-runtime.md) for API semantics, migration notes and tests.
+- **`AgentRuntime` (`src/agents/*`, `tests/agents/*`) and `scripts/agent-soak.mjs`** were removed on 2026-11-14 (`1bf7081`) when the package converged on `KernelMedium`, `SessionView`, and the local UDS `WorkspaceArbiterServer`. Historical specifications remain archived in [Agent runtime (archived)](agent-runtime.md).
 
 ## Abandoned direction, not implemented
 
 The architecture documents retain design material for a Rust core, Python
-bindings, daemon/multi-client mode and a frozen language-neutral protocol.
-That direction was **abandoned on 2026-10-13** (single-implementation focus;
-revival conditions in the roadmap appendix); the material remains as a
-historical design record and does not describe the current package. Windows
-support remains unimplemented and is reported honestly (`processGroupKill:
-false`, `descendantEnumeration: 'none'`). Language-neutral contract artifacts
-(JSON Schema, black-box conformance) remain mainline work (P1a). Linux is an
-analogy for the kernel/distribution boundary, not an equivalence claim about
-capabilities.
+bindings, standalone cross-language daemon (`xioflowd`), and a frozen
+language-neutral protocol. That direction was **abandoned on 2026-10-13**
+(single-implementation focus; revival conditions in the roadmap appendix); the
+material remains as a historical design record and does not describe the current
+package. Note that the local TypeScript UDS Micro-Arbiter (`connectWorkspace` /
+`src/arbiter/`) introduced in `1bf7081` solves same-host Node.js multi-client
+workspace sharing without reviving the standalone cross-language daemon or Rust
+roadmap. Windows support remains unimplemented and is reported honestly
+(`processGroupKill: false`, `descendantEnumeration: 'none'`). Language-neutral
+contract artifacts (JSON Schema, black-box conformance) remain available for
+portable contract testing. Linux is an analogy for the kernel/distribution
+boundary, not an equivalence claim about capabilities.
 
-No journal compaction or domain-wide lifetime memory bound is implemented.
-The [soak harness](../scripts/agent-soak.mjs) measures growth and fault behavior;
-its finite-duration runs are not evidence of indefinite stability. (Journal
-compaction v2 landed after this note's original scope: see the E9 measurement
-in `audit/observation/JOURNAL.md`; the soak exit criteria are in ROADMAP §12.)
+No automated journal compaction trigger or domain-wide lifetime memory bound is
+implemented. Historical soak runs recorded under `audit/reports/isa-soak-2026-11-02.md`
+used the now-removed `scripts/agent-soak.mjs` harness (and observed unbounded
+journal/RSS growth over 24 h); a replacement soak harness targeting `KernelMedium`
+and `WorkspaceArbiterServer` remains open work.
 
 ## Verifying an implementation
 
@@ -337,8 +326,8 @@ workspace rollback, status and health using the existing durable kernel. It
 rejects other opcodes, transactions and unsupported external preconditions
 before executing a supported prefix. MCP `execute` and CLI `plan/execute` share
 the same adapter. Structural planning without host policy reports
-`capability: not_requested`; it grants no execution authority. The compatibility
-root, older MCP tools and gateway have not all migrated to this interface.
+`capability: not_requested`; it grants no execution authority. The MCP tools and
+gateway also expose the existing pre-1.0 kernel interfaces.
 
 On Linux, a stopped zombie can remain visible until its parent calls `waitpid`.
 Confirmed stopping means no observed process can continue execution or hold a

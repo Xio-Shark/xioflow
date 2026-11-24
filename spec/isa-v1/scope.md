@@ -2,8 +2,8 @@
 
 **Status:** frozen for Gate 0 (A-01), 2026-11-02
 **Authority:** this document is the detailed boundary record referenced by
-[`spec/current-contract.md`](../current-contract.md), [`ROADMAP.md`](../../ROADMAP.md),
-and [`docs/XIO-ISA-PLAN.md`](../../docs/XIO-ISA-PLAN.md).
+[`spec/current-contract.md`](../current-contract.md), [`docs/ROADMAP.md`](../../docs/ROADMAP.md),
+and [`docs/archive/XIO-ISA-PLAN.md`](../../docs/archive/XIO-ISA-PLAN.md).
 
 ## Scope
 

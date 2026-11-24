@@ -7,9 +7,9 @@
 - **目标**：把 xioflow 从“多个执行工具和实验能力的集合”收敛为“面向 Agent 的系统操作指令集、执行内核和生态”。
 - **范围**：产品定位、ISA 规范、内核边界、驱动、持久化、安全、验证、治理、里程碑和首批工程任务。
 - **性质**：这是战略与架构计划及执行清单，不是当前 API 契约。实施前仍应将冻结部分拆成 spec/current-contract.md、ISA schema、RFC 和任务清单；第十九、二十节提供拆分顺序、门禁和验收模板。
-- **A-01 状态**：已完成。v1 范围、四层边界和 RFC 队列见 [XIO-ISA v1 scope](../spec/isa-v1/scope.md)；当前实现承诺以 [当前契约](../spec/current-contract.md) 为准。
+- **A-01 状态**：已完成。v1 范围、四层边界和 RFC 队列见 [XIO-ISA v1 scope](../../spec/isa-v1/scope.md)；当前实现承诺以 [当前契约](../../spec/current-contract.md) 为准。
 - **当前基线**：xioflow 目前已经具备进程监督、操作日志、幂等 opId、indeterminate 结果、workspace transaction、reaper/cgroup、MCP、wire proxy 和审计实验；本轮已补齐 ISA v1 scope、schema、registry、统一入口骨架、正式 migration、event envelope 和 intent/finalize 不变量；同时仍受 Node/POSIX、单进程域、操作员流程不完整、缓存隐私和同步 I/O 等限制。
-- **基线依据**：[README](../README.md)、[当前契约](../spec/current-contract.md)、[架构说明](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[安全说明](../SECURITY.md)、[恢复审计](../audit/reports/recovery-comparison.md)。
+- **基线依据**：[README](../../README.md)、[当前契约](../../spec/current-contract.md)、[架构说明](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[安全说明](../../SECURITY.md)、[恢复审计](../../audit/reports/recovery-comparison.md)。
 
 ## 一、愿景与成功定义
 
@@ -1328,24 +1328,24 @@ flowchart LR
 ### 19.3 A 组：方向冻结与现状盘点（Gate 0）
 
 - [x] **A-01 冻结 v1 范围**（依赖：无）
-  - 在本计划、spec/current-contract.md 和 ROADMAP.md 中统一声明：v1 是单宿主进程内的 Node/POSIX 执行内核。
-  - 交付核心、stdlib、adapter、research 四层边界表；无法归类的需求进入 [RFC 队列](../spec/rfc/README.md)。详细边界记录见 [spec/isa-v1/scope.md](../spec/isa-v1/scope.md)。
+  - 在本计划、spec/current-contract.md 和 docs/ROADMAP.md 中统一声明：v1 是单宿主进程内的 Node/POSIX 执行内核。
+  - 交付核心、stdlib、adapter、research 四层边界表；无法归类的需求进入 [RFC 队列](../../spec/rfc/README.md)。详细边界记录见 [spec/isa-v1/scope.md](../../spec/isa-v1/scope.md)。
   - 验收：新增 issue 都能指向 opcode 或层；Rust、daemon、远程和 Windows 不再出现在 v1 关键路径。
 
 - [x] **A-02 盘点公共 API**（依赖：A-01）
   - 盘点 src/index.ts、src/types.ts、src/quick-run.ts、src/cli.ts 的导出，标记 stable、preview、experimental、deprecated。
-  - 交付 [spec/api-surface-v1.md](../spec/api-surface-v1.md) 和可被 CI 读取的 [导出清单](../spec/api-surface-v1.json)。
+  - 交付 [spec/api-surface-v1.md](../../spec/api-surface-v1.md) 和可被 CI 读取的 [导出清单](../../spec/api-surface-v1.json)。
 
 - [x] **A-03 建立基线证据**（依赖：A-02）
   - 将测试按 schema、unit、property、fault、model、integration、adapter、soak、security 分类。
-  - 生成 [audit/reports/isa-baseline-2026-11-02.md](../audit/reports/isa-baseline-2026-11-02.md)，记录 Node、平台、driver、命令、exit code 和摘要。
+  - 生成 [audit/reports/isa-baseline-2026-11-02.md](../../audit/reports/isa-baseline-2026-11-02.md)，记录 Node、平台、driver、命令、exit code 和摘要。
 
 - [x] **A-04 冻结版本术语**（依赖：A-01）
   - 分开定义 ISA version、schema version、driver capability version 和 package version。
-  - 写明 [xio/1、xio/1.0、xio/1.1 和未知 minor 的兼容规则](../spec/isa-v1/versioning.md)。
+  - 写明 [xio/1、xio/1.0、xio/1.1 和未知 minor 的兼容规则](../../spec/isa-v1/versioning.md)。
 
 - [x] **A-05 固化 RFC 模板**（依赖：A-01）
-  - [spec/rfc/README.md](../spec/rfc/README.md) 的模板包含 opcode、atomicity、observation、rollback、capability、隐私、migration、driver、故障矩阵、性能预算和退出策略。
+  - [spec/rfc/README.md](../../spec/rfc/README.md) 的模板包含 opcode、atomicity、observation、rollback、capability、隐私、migration、driver、故障矩阵、性能预算和退出策略。
 
 > **Gate 0 状态：已完成（2026-11-02）**。边界、API 清单、基线报告、版本术语和 RFC 模板均已落地；`pnpm typecheck`、`pnpm conformance` 与完整 Vitest 基线通过，未实现的 property/soak/IPC 能力已在报告中明确列为缺口。
 
@@ -1355,7 +1355,7 @@ flowchart LR
 pnpm typecheck
 pnpm test
 pnpm conformance
-rg -n "Rust|daemon|Windows|remote|execute" docs/XIO-ISA-PLAN.md spec/current-contract.md ROADMAP.md
+rg -n "Rust|daemon|Windows|remote|execute" docs/archive/XIO-ISA-PLAN.md spec/current-contract.md docs/ROADMAP.md
 ~~~
 
 Gate 0 通过条件：边界文件没有相互矛盾的稳定承诺，基线报告可复现，没有未登记的稳定公共 API。
@@ -1363,45 +1363,45 @@ Gate 0 通过条件：边界文件没有相互矛盾的稳定承诺，基线报�
 ### 19.4 I 组：ISA registry、schema 与单入口（Gate 1）
 
 - [x] **I-01 建立机器可读 registry**（依赖：A-01、A-04）
-  - 创建 [spec/isa-v1/registry.json](../spec/isa-v1/registry.json)，为 24 个 opcode 固定 version、inputSchema、outputSchema、requiredCapabilities、atomicity、observation、idempotency、rollback、resourceCost 和 drivers。
+  - 创建 [spec/isa-v1/registry.json](../../spec/isa-v1/registry.json)，为 24 个 opcode 固定 version、inputSchema、outputSchema、requiredCapabilities、atomicity、observation、idempotency、rollback、resourceCost 和 drivers。
   - registry 是类型、JSON Schema、MCP schema、CLI 参数、文档表和 conformance catalog 的唯一来源；由 `pnpm check:isa-registry` 做结构和目录校验。
 
 - [x] **I-02 定义 Program/Instruction schema**（依赖：I-01）
-  - 创建 [program.schema.json](../spec/isa-v1/program.schema.json)、[instruction.schema.json](../spec/isa-v1/instruction.schema.json)、[capability.schema.json](../spec/isa-v1/capability.schema.json)、[result.schema.json](../spec/isa-v1/result.schema.json)。
+  - 创建 [program.schema.json](../../spec/isa-v1/program.schema.json)、[instruction.schema.json](../../spec/isa-v1/instruction.schema.json)、[capability.schema.json](../../spec/isa-v1/capability.schema.json)、[result.schema.json](../../spec/isa-v1/result.schema.json)。
   - 强制校验 isa、requestId、programId、instructions、dependsOn、precondition、output 和程序大小/深度/引用上限。
   - schema 层拒绝未知字段、重复 dependsOn、非法 id/opId/output 引用格式；跨指令重复 id、重复 output、DAG 环、未知引用由 I-04 admission validator 统一拒绝。
   - 当前源 schema 放在 spec/isa-v1，SQLite DDL 和迁移仍由 src/store 维护；尚未生成 spec/protocol/v1 或 spec/schema，也没有三者逐字段一致性的 CI 门禁。完整生成链与一致性检查留在 Q-01、Q-08。
   - 由 `pnpm check:isa-schemas` 校验四份 schema 的 `$id`、严格对象边界、24 个 opcode 映射、indeterminate 必填证据和程序限制；`pnpm check:isa-registry` 校验 registry 引用闭合。
 
 - [x] **I-03 生成 TypeScript 类型与 codec**（依赖：I-02）
-  - 新建 [src/isa](../src/isa)，定义 Program、Instruction、CapabilityRef、ExecutionResult、InstructionResult、Evidence 和 ArtifactRef；opcode union 从 registry 生成到 `opcodes.generated.ts`。
+  - 新建 [src/isa](../../src/isa)，定义 Program、Instruction、CapabilityRef、ExecutionResult、InstructionResult、Evidence 和 ArtifactRef；opcode union 从 registry 生成到 `opcodes.generated.ts`。
   - 提供 JSON 与标准库 CBOR 子集 codec；codec 拒绝循环、undefined、symbol、非有限数、尾随字节和非对象 Program/Result，编码只改变表示，不改变字段和状态语义。
   - `tests/isa/codec.test.ts` 覆盖 Program/ExecutionResult 的 JSON/CBOR round-trip、canonical JSON、Unicode/整数/小数和非法值 fail-closed。
   - 由 `pnpm generate:isa-opcodes` 从 registry 更新 opcode 类型，`pnpm typecheck` 与 ISA codec 测试作为 I-03 门禁。
 
 - [x] **I-04 实现严格 validator**（依赖：I-02、I-03）
-  - 在 [src/isa/validator.ts](../src/isa/validator.ts) 实现 xio/1 minor 协商、registry opcode lookup、严格字段/类型拒绝、重复 id/output/opId、DAG 环检测、instruction/precondition 引用解析、资源预测和 capability scope/limits 预检。
+  - 在 [src/isa/validator.ts](../../src/isa/validator.ts) 实现 xio/1 minor 协商、registry opcode lookup、严格字段/类型拒绝、重复 id/output/opId、DAG 环检测、instruction/precondition 引用解析、资源预测和 capability scope/limits 预检。
   - `validateProgram` 只返回结构化报告；`assertValidProgram` 才抛出 `ProgramValidationError`。两者均不创建 journal、lease、文件或进程副作用。
-  - [tests/isa/validator.test.ts](../tests/isa/validator.test.ts) 覆盖 unsupported minor、未知字段、重复标识、未知依赖、cycle、缺少 opId、capability 越界和资源预测。
+  - [tests/isa/validator.test.ts](../../tests/isa/validator.test.ts) 覆盖 unsupported minor、未知字段、重复标识、未知依赖、cycle、缺少 opId、capability 越界和资源预测。
 
 - [x] **I-05 实现 plan 模式**（依赖：I-04）
-  - [src/isa/plan.ts](../src/isa/plan.ts) 提供 `planProgram`/`executePlan`，只返回 schema、能力、依赖、资源和 driver 检查；不执行 Program。
+  - [src/isa/plan.ts](../../src/isa/plan.ts) 提供 `planProgram`/`executePlan`，只返回 schema、能力、依赖、资源和 driver 检查；不执行 Program。
   - 报告状态区分 `admitted`、`unsupported`、`rejected` 和预留的 `indeterminate`；未知 ISA minor 与缺 driver 归 `unsupported`，字段/DAG/capability 错误归 `rejected`。
-  - [tests/isa/plan.test.ts](../tests/isa/plan.test.ts) 覆盖可用/缺失 driver、非法输入和非 plan mode；plan 路径不创建 domain.db、文件、artifact 或进程。
+  - [tests/isa/plan.test.ts](../../tests/isa/plan.test.ts) 覆盖可用/缺失 driver、非法输入和非 plan mode；plan 路径不创建 domain.db、文件、artifact 或进程。
 
 - [x] **I-06 实现 pipeline 调度器**（依赖：I-04、I-05）
-  - [src/isa/pipeline.ts](../src/isa/pipeline.ts) 按 DAG 就绪队列调用 executor；`PipelineDomainCoordinator` 在共享实例内协调内存资源标签、带输入指纹的 in-flight opId 和写入提交队列，本身不持久化租约。preview kernel binding 才通过现有 domain/supervisor 复用 core 的持久化执行事实与租约。
+  - [src/isa/pipeline.ts](../../src/isa/pipeline.ts) 按 DAG 就绪队列调用 executor；`PipelineDomainCoordinator` 在共享实例内协调内存资源标签、带输入指纹的 in-flight opId 和写入提交队列，本身不持久化租约。preview kernel binding 才通过现有 domain/supervisor 复用 core 的持久化执行事实与租约。
   - validator 在 pipeline admission 阶段拒绝循环、未知依赖和未声明条件字段；首版不执行任意循环或脚本。
-  - [tests/isa/pipeline.test.ts](../tests/isa/pipeline.test.ts) 覆盖 ready queue、依赖失败传播、写资源串行和同 domain 的 in-flight 合并。
+  - [tests/isa/pipeline.test.ts](../../tests/isa/pipeline.test.ts) 覆盖 ready queue、依赖失败传播、写资源串行和同 domain 的 in-flight 合并。
 
 - [x] **I-07 定义统一 result envelope**（依赖：I-02、I-06）
-  - [src/isa/result.ts](../src/isa/result.ts) 提供 `createInstructionResult`/`createExecutionResult`；其指令结果 envelope 包含 status、atomicity、observation、effects、evidence、artifactRefs、replay 和 rollback。preview execute 仍返回 `PlanReport`/`PipelineRunResult`，尚未将所有执行路径接到该稳定结果 envelope。
+  - [src/isa/result.ts](../../src/isa/result.ts) 提供 `createInstructionResult`/`createExecutionResult`；其指令结果 envelope 包含 status、atomicity、observation、effects、evidence、artifactRefs、replay 和 rollback。preview execute 仍返回 `PlanReport`/`PipelineRunResult`，尚未将所有执行路径接到该稳定结果 envelope。
   - indeterminate 结果强制 lease、possibleEffects、evidence 和 nextActions；`replayExecutionResult` 只折叠 journal facts，不重新执行 opcode，并保留 partial、终态和 event cursor。
-  - [tests/isa/result.test.ts](../tests/isa/result.test.ts) 覆盖 indeterminate 必填字段、artifactRefs、partial→terminal replay、重复结果和乱序事件拒绝。
+  - [tests/isa/result.test.ts](../../tests/isa/result.test.ts) 覆盖 indeterminate 必填字段、artifactRefs、partial→terminal replay、重复结果和乱序事件拒绝。
 
 - [x] **I-08 编写现有能力 compiler**（依赖：I-06、I-07）
-  - [src/isa/compiler.ts](../src/isa/compiler.ts) 将进程编译为 `proc.spawn` + `proc.wait`，snapshot/diff/rollback 编译为 workspace opcode，artifact 读写编译为 artifact opcode。
-  - compiler 只组装 Program，不导入 store/driver，也不执行 capability admission；[tests/isa/fixtures/compile-process.json](../tests/isa/fixtures/compile-process.json) 锁定 process golden Program。
+  - [src/isa/compiler.ts](../../src/isa/compiler.ts) 将进程编译为 `proc.spawn` + `proc.wait`，snapshot/diff/rollback 编译为 workspace opcode，artifact 读写编译为 artifact opcode。
+  - compiler 只组装 Program，不导入 store/driver，也不执行 capability admission；[tests/isa/fixtures/compile-process.json](../../tests/isa/fixtures/compile-process.json) 锁定 process golden Program。
 
 - [ ] **I-09 暴露唯一稳定入口**（依赖：I-06、I-07、I-08）
   - src/index.ts 只导出 execute、stable ISA 类型、capability 类型和受支持的 driver contract。
@@ -1410,8 +1410,8 @@ Gate 0 通过条件：边界文件没有相互矛盾的稳定承诺，基线报�
   - **2026-11-03 增量**：新增枚举式 `@xioflow/kernel/isa` preview 子入口；`ExecuteOptions.kernel` 复用现有 domain/supervisor/capability/journal，支持 snapshot、rollback、status、health，含 opId 输入冲突、前置条件、跨 Run 查询和取消回归。其余 opcode、transaction 与原子外部前置条件仍明确 unsupported，不能据此宣布 I-09 完成。
 
 - [x] **I-10 建立 ISA golden corpus**（依赖：I-07、I-08）
-  - 在 [tests/isa/fixtures](../tests/isa/fixtures) 固化最小成功、部分失败、取消、重放、indeterminate、rollback coverage 和 unsupported driver Program/Result。
-  - [tests/isa/golden-corpus.test.ts](../tests/isa/golden-corpus.test.ts) 自动校验 fixture admission、driver unsupported 分类和 partial→terminal replay。
+  - 在 [tests/isa/fixtures](../../tests/isa/fixtures) 固化最小成功、部分失败、取消、重放、indeterminate、rollback coverage 和 unsupported driver Program/Result。
+  - [tests/isa/golden-corpus.test.ts](../../tests/isa/golden-corpus.test.ts) 自动校验 fixture admission、driver unsupported 分类和 partial→terminal replay。
 
 阶段验证：
 
@@ -1425,16 +1425,16 @@ Gate 1 通过条件：plan 零副作用；同一 Program 可由进程内 SDK 执
 
 ### 19.5 R 组：持久化、恢复、能力和隐私（Gate 2）
 
-- [x] **R-01 正式 migration runner**（依赖：I-07）：已将 [src/store/migrations.ts](../src/store/migrations.ts) 接管 `SqliteStore` 的补列逻辑，使用 `PRAGMA user_version`、编号、checksum、事务边界和 half-applied 检测；测试覆盖新库、缺列 0.x 库、失败后检测和 checksum 漂移。
-- [x] **R-02 统一 event envelope**（依赖：I-07、R-01）：已在 [src/store/event-envelope.ts](../src/store/event-envelope.ts) 固定 seq、schemaVersion、domainId、requestId、programId、instructionId、opId、event、payload、sensitivity、createdAt，并由 migration v2 加入 journal 列；未知 event 保留，写入边界移除 prompt、环境变量、secret 和文件正文。
-- [x] **R-03 收口 intent/effect/finalize 状态机**（依赖：R-02）：`SqliteStore` 在结果和执行期事件写入前校验 durable intent，并在结果写入边界拒绝重复结果；预意图取消以显式 `preIntentCancelled` 例外记录；快照路径移除重复结果事件；资源释放事件补充 `releaseReason`；[scripts/check-invariants.mjs](../scripts/check-invariants.mjs) 新增 intent 顺序、结果意图、释放 envelope、事件 envelope 和敏感键不变量，正反测试见 [tests/store/invariants.test.ts](../tests/store/invariants.test.ts)。
-- [x] **R-04 统一 crash recovery**（依赖：R-02、R-03）：新增 `xio/recovery/1.0` 原始 driver/capability、identity、containment、tree、pipe evidence，并由 migration v3 持久化；恢复只按 intent 时的 containment 能力选择 cgroup 语义，legacy/缺少原始 evidence 时 fail closed 为 `indeterminate`；[tests/supervisor/recovery-evidence.test.ts](../tests/supervisor/recovery-evidence.test.ts) 覆盖替换 driver、legacy containment、spawn/identity 前路径，WAL/事务中断由 [tests/fault/crash-matrix.test.ts](../tests/fault/crash-matrix.test.ts) 覆盖。
-- [x] **R-05 实现 control 指令**（依赖：R-03、R-04）：新增 `IsaControlPlane`，提供 `control.status`、`control.cancel`、`control.resolve`、`control.resume`、`control.health`；`control.resolve` 复用 durable adjudication，记录操作者、理由、证据、时间和释放的 lease，`control.resume` 只回放 journal facts，不重新执行外部副作用；测试见 [tests/isa/control.test.ts](../tests/isa/control.test.ts)。
-- [x] **R-06 落地 capability v1**（依赖：I-02、R-03）：新增 capability migration v4 和 v1 策略/预算字段，统一 opcode、workspace、realpath 后的 paths、SecretRef、并发、期限、epoch、policyVersion；attenuation 只能收窄 scope 或降低 limits，签发/收窄/使用/拒绝均写 journal；兼容旧三参数签发接口；[tests/capability/v1.test.ts](../tests/capability/v1.test.ts) 覆盖持久化、准入拒绝、收窄和预算边界。
-- [x] **R-07 认证本机 IPC**（依赖：R-06）：新增 [src/ipc/local-socket.ts](../src/ipc/local-socket.ts)，Unix domain socket 使用随机 session key、capability+epoch-bound nonce、constant-time 校验和 owner-only `0600` 权限；capability 撤销/换代即时拒绝；HTTP 只保留为 adapter；测试见 [tests/ipc/local-socket.test.ts](../tests/ipc/local-socket.test.ts)。
-- [x] **R-08 SecretRef 与环境白名单**（依赖：R-06、R-07）：`StructuredCommand` 默认不继承完整 `process.env`，普通变量只能经 `envWhiteList` 进入子进程；`SecretRef` 只在 Node/Reaper/cgroup driver 的 spawn 边界解析，缺少 resolver 时 fail closed；driver 在 stdout/stderr 离开边界前按 chunk 脱敏，解析失败错误不复制 resolver 原文；输入指纹只记录 SecretRef，不记录秘密值；[tests/driver/secret-env.test.ts](../tests/driver/secret-env.test.ts) 覆盖默认环境、显式继承、SecretRef 解析、跨 chunk 脱敏、resolver 失败、journal/operation/OTLP 不泄漏。
-- [x] **R-09 artifact ownership 与 retention**（依赖：R-02）：新增 store migration v5 和 `artifacts` ownership manifest，持久化 owner operation、creating instruction、path identity、hash、size、TTL、sensitivity、encryption、deletion state；stdout/stderr spill、read evidence、ignored snapshot manifest 均在 writer 边界登记，retention 只删除已结算且未引用、身份仍匹配且 TTL/age 到期的文件，unknown-owner/unknown-state 文件保留。测试见 [tests/supervisor/artifact-safety.test.ts](../tests/supervisor/artifact-safety.test.ts)、[tests/store/migrations.test.ts](../tests/store/migrations.test.ts) 与 [tests/store/invariants.test.ts](../tests/store/invariants.test.ts)。
-- [x] **R-10 配置与恢复快照**（依赖：R-04、R-06）：配置修改使用 overlay/copy-on-write；request 绑定 schema、capability、driver、retention 和 redaction 版本，恢复不依赖当前配置猜测。migration v6 持久化 `runs.config_binding` 与 `operations.config_snapshot`；配置摘要去敏并带 SHA-256，恢复先校验摘要，gateway 配置改写使用私有临时 overlay 且原文件保持不变。测试见 [tests/store/config-snapshots.test.ts](../tests/store/config-snapshots.test.ts)、[tests/gateway/wrap.test.ts](../tests/gateway/wrap.test.ts) 与 [tests/supervisor/recovery-evidence.test.ts](../tests/supervisor/recovery-evidence.test.ts)。
+- [x] **R-01 正式 migration runner**（依赖：I-07）：已将 [src/store/migrations.ts](../../src/store/migrations.ts) 接管 `SqliteStore` 的补列逻辑，使用 `PRAGMA user_version`、编号、checksum、事务边界和 half-applied 检测；测试覆盖新库、缺列 0.x 库、失败后检测和 checksum 漂移。
+- [x] **R-02 统一 event envelope**（依赖：I-07、R-01）：已在 [src/store/event-envelope.ts](../../src/store/event-envelope.ts) 固定 seq、schemaVersion、domainId、requestId、programId、instructionId、opId、event、payload、sensitivity、createdAt，并由 migration v2 加入 journal 列；未知 event 保留，写入边界移除 prompt、环境变量、secret 和文件正文。
+- [x] **R-03 收口 intent/effect/finalize 状态机**（依赖：R-02）：`SqliteStore` 在结果和执行期事件写入前校验 durable intent，并在结果写入边界拒绝重复结果；预意图取消以显式 `preIntentCancelled` 例外记录；快照路径移除重复结果事件；资源释放事件补充 `releaseReason`；[scripts/check-invariants.mjs](../../scripts/check-invariants.mjs) 新增 intent 顺序、结果意图、释放 envelope、事件 envelope 和敏感键不变量，正反测试见 [tests/store/invariants.test.ts](../../tests/store/invariants.test.ts)。
+- [x] **R-04 统一 crash recovery**（依赖：R-02、R-03）：新增 `xio/recovery/1.0` 原始 driver/capability、identity、containment、tree、pipe evidence，并由 migration v3 持久化；恢复只按 intent 时的 containment 能力选择 cgroup 语义，legacy/缺少原始 evidence 时 fail closed 为 `indeterminate`；[tests/supervisor/recovery-evidence.test.ts](../../tests/supervisor/recovery-evidence.test.ts) 覆盖替换 driver、legacy containment、spawn/identity 前路径，WAL/事务中断由 [tests/fault/crash-matrix.test.ts](../../tests/fault/crash-matrix.test.ts) 覆盖。
+- [x] **R-05 实现 control 指令**（依赖：R-03、R-04）：新增 `IsaControlPlane`，提供 `control.status`、`control.cancel`、`control.resolve`、`control.resume`、`control.health`；`control.resolve` 复用 durable adjudication，记录操作者、理由、证据、时间和释放的 lease，`control.resume` 只回放 journal facts，不重新执行外部副作用；测试见 [tests/isa/control.test.ts](../../tests/isa/control.test.ts)。
+- [x] **R-06 落地 capability v1**（依赖：I-02、R-03）：新增 capability migration v4 和 v1 策略/预算字段，统一 opcode、workspace、realpath 后的 paths、SecretRef、并发、期限、epoch、policyVersion；attenuation 只能收窄 scope 或降低 limits，签发/收窄/使用/拒绝均写 journal；兼容旧三参数签发接口；[tests/capability/v1.test.ts](../../tests/capability/v1.test.ts) 覆盖持久化、准入拒绝、收窄和预算边界。
+- [x] **R-07 认证本机 IPC**（依赖：R-06）：新增 [src/ipc/local-socket.ts](../../src/ipc/local-socket.ts)，Unix domain socket 使用随机 session key、capability+epoch-bound nonce、constant-time 校验和 owner-only `0600` 权限；capability 撤销/换代即时拒绝；HTTP 只保留为 adapter；测试见 [tests/ipc/local-socket.test.ts](../../tests/ipc/local-socket.test.ts)。
+- [x] **R-08 SecretRef 与环境白名单**（依赖：R-06、R-07）：`StructuredCommand` 默认不继承完整 `process.env`，普通变量只能经 `envWhiteList` 进入子进程；`SecretRef` 只在 Node/Reaper/cgroup driver 的 spawn 边界解析，缺少 resolver 时 fail closed；driver 在 stdout/stderr 离开边界前按 chunk 脱敏，解析失败错误不复制 resolver 原文；输入指纹只记录 SecretRef，不记录秘密值；[tests/driver/secret-env.test.ts](../../tests/driver/secret-env.test.ts) 覆盖默认环境、显式继承、SecretRef 解析、跨 chunk 脱敏、resolver 失败、journal/operation/OTLP 不泄漏。
+- [x] **R-09 artifact ownership 与 retention**（依赖：R-02）：新增 store migration v5 和 `artifacts` ownership manifest，持久化 owner operation、creating instruction、path identity、hash、size、TTL、sensitivity、encryption、deletion state；stdout/stderr spill、read evidence、ignored snapshot manifest 均在 writer 边界登记，retention 只删除已结算且未引用、身份仍匹配且 TTL/age 到期的文件，unknown-owner/unknown-state 文件保留。测试见 [tests/supervisor/artifact-safety.test.ts](../../tests/supervisor/artifact-safety.test.ts)、[tests/store/migrations.test.ts](../../tests/store/migrations.test.ts) 与 [tests/store/invariants.test.ts](../../tests/store/invariants.test.ts)。
+- [x] **R-10 配置与恢复快照**（依赖：R-04、R-06）：配置修改使用 overlay/copy-on-write；request 绑定 schema、capability、driver、retention 和 redaction 版本，恢复不依赖当前配置猜测。migration v6 持久化 `runs.config_binding` 与 `operations.config_snapshot`；配置摘要去敏并带 SHA-256，恢复先校验摘要，gateway 配置改写使用私有临时 overlay 且原文件保持不变。测试见 [tests/store/config-snapshots.test.ts](../../tests/store/config-snapshots.test.ts)、[tests/gateway/wrap.test.ts](../../tests/gateway/wrap.test.ts) 与 [tests/supervisor/recovery-evidence.test.ts](../../tests/supervisor/recovery-evidence.test.ts)。
 
 阶段验证：
 
@@ -1449,16 +1449,16 @@ Gate 2 通过条件：所有 indeterminate 都有 status/resolve/resume；旧库
 
 ### 19.6 D 组：驱动、热路径和规模证据（Gate 3）
 
-**2026-11-03 最新执行状态**：用户要求先取消 xioflow 联动、独立探索 RWKV；实际 24h 长测已于 `19:40:26 Asia/Shanghai` 停止，controller 及子进程无活跃残留，7d 未启动。后文启动与 RUNNING 数据是历史记录，D-07 未通过，不自动恢复；取消证据见 [cancellation.json](../audit/results/w7900d-rwkv-20261103/evidence/cancellation.json)。独立模型服务继续保留。
+**2026-11-03 最新执行状态**：用户要求先取消 xioflow 联动、独立探索 RWKV；实际 24h 长测已于 `19:40:26 Asia/Shanghai` 停止，controller 及子进程无活跃残留，7d 未启动。后文启动与 RUNNING 数据是历史记录，D-07 未通过，不自动恢复；取消证据见 `audit/results/w7900d-rwkv-20261103/evidence/cancellation.json`（本地证据）。独立模型服务继续保留。
 
-- [x] **D-01 固定 driver contract**（依赖：I-01、R-03）：为 Node、reaper、cgroup、filesystem、workspace、confinement driver 定义 capability、observation、stop、rollback contract，并说明 host crash 后还能证明什么。新增 `xio/driver/1` 机器可读描述器 [src/driver/contract.ts](../src/driver/contract.ts)，统一列出证据、unknown 和崩溃后边界；规范见 [spec/isa-v1/driver-contract.md](../spec/isa-v1/driver-contract.md)，测试见 [tests/driver/contracts.test.ts](../tests/driver/contracts.test.ts)。
-- [x] **D-02 生成 capability matrix**（依赖：D-01）：覆盖 Linux Node/reaper/cgroup、macOS Node/reaper、无 cgroup 和 unsupported 平台；每格必须绑定测试或 unsupported 证据。矩阵见 [spec/isa-v1/capability-matrix.md](../spec/isa-v1/capability-matrix.md) 与 [capability-matrix.json](../spec/isa-v1/capability-matrix.json)，检查命令为 `pnpm check:capability-matrix`，运行时绑定测试见 [tests/driver/capability-matrix.test.ts](../tests/driver/capability-matrix.test.ts)。
-- [x] **D-03 异步输出与 artifact writer**（依赖：R-09、D-01）：stdout/stderr 使用有界 head+tail、异步 writer、spillError、hash-after-write；管道关闭不等于进程树为空。`src/supervisor/drainer.ts` 使用有界异步写队列并在写入回调后更新 hash，fsync/close/finalize 错误可见；`process-monitor` 仍独立执行 driver tree settlement。测试见 [tests/supervisor/output-honesty.test.ts](../tests/supervisor/output-honesty.test.ts)、[tests/supervisor/artifact-safety.test.ts](../tests/supervisor/artifact-safety.test.ts) 与 [tests/supervisor/single-writer.test.ts](../tests/supervisor/single-writer.test.ts)。
-- [x] **D-04 共享进程采样器**（依赖：D-01）：全域一个异步采样周期；观察失败返回 unknown/resourceSamplingError；软限制丢失观测时 fail closed。`src/driver/sampler.ts` 现在集中管理 35ms 异步 watcher cycle，并让多个 `NodePlatformDriver` 共享一次进程表读取；空/畸形快照及存活 root 缺失均报告 `ProcessObservationError`，watcher 在句柄 close 时释放。测试见 [tests/driver/observation-failure.test.ts](../tests/driver/observation-failure.test.ts) 与 [tests/supervisor/budget-observation.test.ts](../tests/supervisor/budget-observation.test.ts)，契约见 [spec/current-contract.md](../spec/current-contract.md)。
-- [x] **D-05 workspace 增量 manifest/index**（依赖：I-08、R-09）：分开保存 read set、write set、discovery set、symbol slice、ignored manifest、pathDependencies；无法证明完整时降级 coverage。新增版本化 [WorkspaceIncrementalIndex](../src/workspace/incremental-index.ts)，事务将其 digest 与独立集合写入 `TX_READS`/`TX_COMMITTED`，重复 inspect 增量合并读/发现/路径证据，扫描或 atime 不可用时返回 `coverage: 'unknown'`；测试见 [tests/workspace/incremental-index.test.ts](../tests/workspace/incremental-index.test.ts) 与 [tests/workspace/transactions.test.ts](../tests/workspace/transactions.test.ts)。
-- [x] **D-06 可重复 benchmark**（依赖：D-03、D-04、D-05）：覆盖 plan、单/多指令、冷/热启动、小文件、大仓、大输出、并发、replay、failure、indeterminate；报告 p50/p95/p99 和失败率。新增 [scripts/isa-benchmark.mjs](../scripts/isa-benchmark.mjs) 与 [audit/reports/isa-benchmark-2026-11-02.md](../audit/reports/isa-benchmark-2026-11-02.md)，原始样本见 [audit/results/isa-benchmark.json](../audit/results/isa-benchmark.json)；默认 10 次采样全部 `failureRate=0`，failure/indeterminate 场景分别稳定返回预期状态。
-- [~] **D-07 soak 与泄漏检查**（依赖：R-09、D-03、D-04）：扩展 [scripts/agent-soak.mjs](../scripts/agent-soak.mjs)，覆盖 ISA pipeline、crash/reopen、prune、lease、journal、RSS、句柄、event-loop p99、残留 PID；支持 `smoke`/`24h`/`7d` profile。早期短跑见 [isa-soak-2026-11-02.md](../audit/reports/isa-soak-2026-11-02.md)；冻结源码 `d7db41251f5551f3` 的真实 24h 于 `2026-11-03 19:07:25 Asia/Shanghai` 启动，启动及独立连接复核证据见 [本轮报告](../audit/reports/rwkv-amd-xioflow-2026-11-03.md)。使用 native reaper、512 MiB V8 old-space、2 GiB RSS 与 2 GiB 数据库/WAL/SHM 观测停止门槛；失败保留 journal/artifacts。24h 只有真实跑满、报告 PASS 且无残留/租约失败后才允许进入 7d，完整增长轨迹仍须审查；截至该启动记录，24h 正在运行，D-07 尚未通过。
-- [~] **D-08 固化平台证据**（依赖：D-02、D-06、D-07）：已有 [本轮 Linux 固定源码验证](../audit/reports/rwkv-amd-xioflow-2026-11-03.md)：902 项 Vitest 通过、8 项条件跳过，60 项原生研究测试通过，23 项打包消费者检查通过；conformance 区分 55 个执行通过与 2 个 unsupported 正确拒绝。仍须补齐 D-07 及 Linux/macOS/WSL2/noatime/delegated cgroup 等对应证据，不把单平台 green 外推为跨平台保证。
+- [x] **D-01 固定 driver contract**（依赖：I-01、R-03）：为 Node、reaper、cgroup、filesystem、workspace、confinement driver 定义 capability、observation、stop、rollback contract，并说明 host crash 后还能证明什么。新增 `xio/driver/1` 机器可读描述器 [src/driver/contract.ts](../../src/driver/contract.ts)，统一列出证据、unknown 和崩溃后边界；规范见 [spec/isa-v1/driver-contract.md](../../spec/isa-v1/driver-contract.md)，测试见 [tests/driver/contracts.test.ts](../../tests/driver/contracts.test.ts)。
+- [x] **D-02 生成 capability matrix**（依赖：D-01）：覆盖 Linux Node/reaper/cgroup、macOS Node/reaper、无 cgroup 和 unsupported 平台；每格必须绑定测试或 unsupported 证据。矩阵见 [spec/isa-v1/capability-matrix.md](../../spec/isa-v1/capability-matrix.md) 与 [capability-matrix.json](../../spec/isa-v1/capability-matrix.json)，检查命令为 `pnpm check:capability-matrix`，运行时绑定测试见 [tests/driver/capability-matrix.test.ts](../../tests/driver/capability-matrix.test.ts)。
+- [x] **D-03 异步输出与 artifact writer**（依赖：R-09、D-01）：stdout/stderr 使用有界 head+tail、异步 writer、spillError、hash-after-write；管道关闭不等于进程树为空。`src/supervisor/drainer.ts` 使用有界异步写队列并在写入回调后更新 hash，fsync/close/finalize 错误可见；`process-monitor` 仍独立执行 driver tree settlement。测试见 [tests/supervisor/output-honesty.test.ts](../../tests/supervisor/output-honesty.test.ts)、[tests/supervisor/artifact-safety.test.ts](../../tests/supervisor/artifact-safety.test.ts) 与 [tests/supervisor/single-writer.test.ts](../../tests/supervisor/single-writer.test.ts)。
+- [x] **D-04 共享进程采样器**（依赖：D-01）：全域一个异步采样周期；观察失败返回 unknown/resourceSamplingError；软限制丢失观测时 fail closed。`src/driver/sampler.ts` 现在集中管理 35ms 异步 watcher cycle，并让多个 `NodePlatformDriver` 共享一次进程表读取；空/畸形快照及存活 root 缺失均报告 `ProcessObservationError`，watcher 在句柄 close 时释放。测试见 [tests/driver/observation-failure.test.ts](../../tests/driver/observation-failure.test.ts) 与 [tests/supervisor/budget-observation.test.ts](../../tests/supervisor/budget-observation.test.ts)，契约见 [spec/current-contract.md](../../spec/current-contract.md)。
+- [x] **D-05 workspace 增量 manifest/index**（依赖：I-08、R-09）：分开保存 read set、write set、discovery set、symbol slice、ignored manifest、pathDependencies；无法证明完整时降级 coverage。新增版本化 [WorkspaceIncrementalIndex](../../src/workspace/incremental-index.ts)，事务将其 digest 与独立集合写入 `TX_READS`/`TX_COMMITTED`，重复 inspect 增量合并读/发现/路径证据，扫描或 atime 不可用时返回 `coverage: 'unknown'`；测试见 [tests/workspace/incremental-index.test.ts](../../tests/workspace/incremental-index.test.ts) 与 [tests/workspace/transactions.test.ts](../../tests/workspace/transactions.test.ts)。
+- [x] **D-06 可重复 benchmark**（依赖：D-03、D-04、D-05）：覆盖 plan、单/多指令、冷/热启动、小文件、大仓、大输出、并发、replay、failure、indeterminate；报告 p50/p95/p99 和失败率。新增 [scripts/isa-benchmark.mjs](../../scripts/isa-benchmark.mjs) 与 [audit/reports/isa-benchmark-2026-11-02.md](../../audit/reports/isa-benchmark-2026-11-02.md)，原始样本见 `audit/results/isa-benchmark.json`（本地证据）；默认 10 次采样全部 `failureRate=0`，failure/indeterminate 场景分别稳定返回预期状态。
+- [~] **D-07 soak 与泄漏检查**（依赖：R-09、D-03、D-04）：扩展 历史脚本 `scripts/agent-soak.mjs`，覆盖 ISA pipeline、crash/reopen、prune、lease、journal、RSS、句柄、event-loop p99、残留 PID；支持 `smoke`/`24h`/`7d` profile。早期短跑见 [isa-soak-2026-11-02.md](../../audit/reports/isa-soak-2026-11-02.md)；冻结源码 `d7db41251f5551f3` 的真实 24h 于 `2026-11-03 19:07:25 Asia/Shanghai` 启动，启动及独立连接复核证据见 [本轮报告](../../audit/reports/rwkv-amd-xioflow-2026-11-03.md)。使用 native reaper、512 MiB V8 old-space、2 GiB RSS 与 2 GiB 数据库/WAL/SHM 观测停止门槛；失败保留 journal/artifacts。24h 只有真实跑满、报告 PASS 且无残留/租约失败后才允许进入 7d，完整增长轨迹仍须审查；截至该启动记录，24h 正在运行，D-07 尚未通过。
+- [~] **D-08 固化平台证据**（依赖：D-02、D-06、D-07）：已有 [本轮 Linux 固定源码验证](../../audit/reports/rwkv-amd-xioflow-2026-11-03.md)：902 项 Vitest 通过、8 项条件跳过，60 项原生研究测试通过，23 项打包消费者检查通过；conformance 区分 55 个执行通过与 2 个 unsupported 正确拒绝。仍须补齐 D-07 及 Linux/macOS/WSL2/noatime/delegated cgroup 等对应证据，不把单平台 green 外推为跨平台保证。
   - **2026-11-03 增量**：远端 Linux 容器实机发现并修复 zombie 被 `kill(pid,0)` 误判活跃导致的四个停止失败；停止结果保留 `unreapedPids`，不伪称 PID 条目消失。soak 增加 RSS/数据库 stop gate、进度报告与失败 journal 保留；当前容器 cgroup 只读，不具有 delegated hard-limit 证据。24h/7d 仍须真实跑满。
 
 阶段验证：
@@ -1481,7 +1481,7 @@ Gate 3 通过条件：大输出无同步写盘阻塞；高并发 event-loop p99 
 - [ ] **AD-04 收缩 xio wrap**（依赖：I-08、R-04）：gateway 只做协议翻译；cache、time-fork、shadow、race、shell shim 不拥有独立 recovery 语义。
 - [ ] **AD-05 兼容旧入口**（依赖：AD-01、AD-02）：记录 deprecation warning、映射 Program、ISA minor 范围、废弃版本和替代调用。
 - [~] **AD-06 adapter 等价性测试**（依赖：AD-01 至 AD-05）：已验证同一 control.health Program 的 SDK/MCP 事实等价、零副作用 plan 与取消边界；完整 golden corpus 的 SDK/MCP/CLI/wrap 对照仍待完成。
-- [~] **AD-07 迁移文档和示例**（依赖：AD-06）：已更新 README、API surface、current-contract、conformance 与 [preview adapter 报告](../audit/reports/isa-adapter-preview-2026-11-03.md)，干净打包检查覆盖 ISA SDK 和 CLI stdin plan；完整迁移示例、英文契约同步与 AD-06 四入口等价性仍未完成。
+- [~] **AD-07 迁移文档和示例**（依赖：AD-06）：已更新 README、API surface、current-contract、conformance 与 [preview adapter 报告](../../audit/reports/isa-adapter-preview-2026-11-03.md)，干净打包检查覆盖 ISA SDK 和 CLI stdin plan；完整迁移示例、英文契约同步与 AD-06 四入口等价性仍未完成。
 
 阶段验证：
 
@@ -1496,13 +1496,13 @@ Gate 4 通过条件：四个入口对同一 Program 返回结构等价事实；�
 ### 19.8 Q 组：质量、证据与发布门禁（Gate 5）
 
 - [~] **Q-01 registry 生成测试**（依赖：I-01、I-02）：已有 opcode/schema registry 检查及在临时目录重生成后逐字节比较的回归；完整 MCP schema、CLI 参数、文档表和 catalog 生成链仍待完成。
-- [~] **Q-02 unit/property 测试**（依赖：I-04、I-06、R-06）：已有 [ISA validator](../tests/isa/validator.test.ts)、[pipeline](../tests/isa/pipeline.test.ts)、[capability v1](../tests/capability/v1.test.ts)、[路径/symlink](../tests/capability/capability.test.ts)、[artifact safety](../tests/supervisor/artifact-safety.test.ts)、[result](../tests/isa/result.test.ts) 和 [migration](../tests/store/migrations.test.ts) 的示例/unit 回归；尚无 property/fuzz 生成器或 shrinking，真实 ISA kernel bridge 仅覆盖四个 opcode，不能由全仓测试通过推断完整性质覆盖。
-- [~] **Q-03 fault matrix**（依赖：R-04、D-01）：已有真实 SIGKILL [crash matrix](../tests/fault/crash-matrix.test.ts)、[spawn evidence](../tests/fault/spawn-evidence.test.ts)、[identity evidence](../tests/driver/identity-evidence.test.ts)、[观测失败](../tests/driver/observation-failure.test.ts) 等进程/legacy 回归；完整 ISA process 链路、resolver/adjudication 崩溃矩阵及逐故障证据映射尚未收口。
-- [~] **Q-04 状态模型**（依赖：R-03、R-04）：已有 [OperationRecovery.tla](../spec/tla/OperationRecovery.tla) 和 Node/reaper 两套配置，[本轮报告](../audit/reports/rwkv-amd-xioflow-2026-11-03.md) 保留 TLC 157/139 个 distinct states 的证据。模型仍为单操作抽象，尚未覆盖 epoch fencing、结果事件计数等全部不变量；[check-tla.mjs](../scripts/check-tla.mjs) 清理临时 metadir/trace，尚未实现失败最小反例的持久保存。单操作 TLC 与 Linux 测试汇总均不代表完整 ISA 状态模型通过。
-- [~] **Q-05 security regression**（依赖：R-06 至 R-09）：已有 [IPC/nonce](../tests/ipc/local-socket.test.ts)、[capability v1](../tests/capability/v1.test.ts)、[SecretRef/输出脱敏](../tests/driver/secret-env.test.ts)、[artifact safety](../tests/supervisor/artifact-safety.test.ts)、[配置快照](../tests/store/config-snapshots.test.ts)、[gateway copy-on-write 原配置保持不变](../tests/gateway/wrap.test.ts) 与 ISA 跨 Run/取消回归；完整 ISA proc/fs/artifact 执行路径、各 driver 的秘密边界及旧版本原地配置改写的崩溃恢复仍无完整证据，保持部分完成。
+- [~] **Q-02 unit/property 测试**（依赖：I-04、I-06、R-06）：已有 [ISA validator](../../tests/isa/validator.test.ts)、[pipeline](../../tests/isa/pipeline.test.ts)、[capability v1](../../tests/capability/v1.test.ts)、[路径/symlink](../../tests/capability/capability.test.ts)、[artifact safety](../../tests/supervisor/artifact-safety.test.ts)、[result](../../tests/isa/result.test.ts) 和 [migration](../../tests/store/migrations.test.ts) 的示例/unit 回归；尚无 property/fuzz 生成器或 shrinking，真实 ISA kernel bridge 仅覆盖四个 opcode，不能由全仓测试通过推断完整性质覆盖。
+- [~] **Q-03 fault matrix**（依赖：R-04、D-01）：已有真实 SIGKILL [crash matrix](../../tests/fault/crash-matrix.test.ts)、[spawn evidence](../../tests/fault/spawn-evidence.test.ts)、[identity evidence](../../tests/driver/identity-evidence.test.ts)、[观测失败](../../tests/driver/observation-failure.test.ts) 等进程/legacy 回归；完整 ISA process 链路、resolver/adjudication 崩溃矩阵及逐故障证据映射尚未收口。
+- [~] **Q-04 状态模型**（依赖：R-03、R-04）：已有 [OperationRecovery.tla](../../spec/tla/OperationRecovery.tla) 和 Node/reaper 两套配置，[本轮报告](../../audit/reports/rwkv-amd-xioflow-2026-11-03.md) 保留 TLC 157/139 个 distinct states 的证据。模型仍为单操作抽象，尚未覆盖 epoch fencing、结果事件计数等全部不变量；[check-tla.mjs](../../scripts/check-tla.mjs) 清理临时 metadir/trace，尚未实现失败最小反例的持久保存。单操作 TLC 与 Linux 测试汇总均不代表完整 ISA 状态模型通过。
+- [~] **Q-05 security regression**（依赖：R-06 至 R-09）：已有 [IPC/nonce](../../tests/ipc/local-socket.test.ts)、[capability v1](../../tests/capability/v1.test.ts)、[SecretRef/输出脱敏](../../tests/driver/secret-env.test.ts)、[artifact safety](../../tests/supervisor/artifact-safety.test.ts)、[配置快照](../../tests/store/config-snapshots.test.ts)、[gateway copy-on-write 原配置保持不变](../../tests/gateway/wrap.test.ts) 与 ISA 跨 Run/取消回归；完整 ISA proc/fs/artifact 执行路径、各 driver 的秘密边界及旧版本原地配置改写的崩溃恢复仍无完整证据，保持部分完成。
 - [~] **Q-06 conformance 报告生成**（依赖：Q-01、Q-03）：已实现 `pnpm conformance:report`、JSON schema 与证据边界测试，分列 catalog/runnable/archived/planned/unsupported，记录源码/build hash、版本、日期、平台、driver、Node、命令与 exit；`NOT_RUN` 不算通过。完整生成 catalog 与 fault gate 仍待收口。
 - [~] **Q-07 clean package smoke**（依赖：AD-07、Q-01）：已有 npm pack 后独立临时项目的消费者检查，新增 ISA SDK 子入口与 CLI stdin plan；完整迁移示例、plain corpus 与所有 adapter 的打包等价性仍待完成。
-- [~] **Q-08 文档结构同步**（依赖：A-04、AD-07）：已有 [scripts/check-doc-sync.mjs](../scripts/check-doc-sync.mjs) 的中英文 ARCHITECTURE 标题树检查；本轮对账 preview、能力模型、测试及长期验证状态。该检查不验证正文语义或其余文件的一致性；README、current-contract、ROADMAP、CHANGELOG、schema、registry、conformance 的完整生成/迁移同步仍依赖 Q-01、AD-07。
+- [~] **Q-08 文档结构同步**（依赖：A-04、AD-07）：已有 [scripts/check-doc-sync.mjs](../../scripts/check-doc-sync.mjs) 的中英文 ARCHITECTURE 标题树检查；本轮对账 preview、能力模型、测试及长期验证状态。该检查不验证正文语义或其余文件的一致性；README、current-contract、ROADMAP、CHANGELOG、schema、registry、conformance 的完整生成/迁移同步仍依赖 Q-01、AD-07。
 - [ ] **Q-09 发布证据包**（依赖：Q-03 至 Q-08）：生成 audit/reports/release-<version>.md，包含源码 commit、版本、ISA/schema/driver、测试、平台、benchmark、soak、conformance、限制和回滚方案。
 - [ ] **Q-10 回滚演练**（依赖：Q-09）：演练发布失败、migration 失败、旧 client、artifact retention、indeterminate adjudication；回滚路径必须可重复。
 

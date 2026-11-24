@@ -1,6 +1,21 @@
 # xioflow 路线图与优化流程
 
-## XIO-ISA v1 当前边界（Gate 0，2026-11-02）
+## 2026-11-24 现状收敛与分层裁决（覆盖早期日期条目）
+
+为消除两个月内多次范式切换带来的规范漂移与心智负担，当前仓库按四层严格划界（实时契约以 [`spec/current-contract.md`](../spec/current-contract.md) 为准）：
+
+1. **稳定底层执行内核（主线资产）**：`ExecutionDomain`、`ProcessSupervisor`、`RecoveryEngine`、`NodePlatformDriver`、`ReaperPlatformDriver`、`CgroupPlatformDriver`、`GitShadowSnapshotDriver` 与写入隔离驱动；由编号契约套件、崩溃点矩阵与 TLA+ 守护。
+2. **活跃 OS Medium、本地 UDS Micro-Arbiter 与 CLI 外壳（pre-1.0 演进层）**：2026-11-14（`1bf7081`）移除了实验性 `AgentRuntime`（`src/agents/`、`tests/agents/`）及旧 `scripts/agent-soak.mjs`，实装 `KernelMedium`、`SessionView`、`connectWorkspace` / `WorkspaceArbiterServer`（同机 `0600` 本地 UDS 共享仲裁；原跨语言独立 daemon `xioflowd` 仍保持放弃）、`@xioflow/kernel/surface` 与 `@xioflow/kernel/wrap`（`xio wrap` / `race` / `trace` / `fork`）。
+3. **XIO-ISA 预览层（暂缓扩编）**：`@xioflow/kernel/isa` 保持既有 4 个已绑定操作（`workspace.snapshot` / `workspace.rollback` / `control.status` / `control.health`），在获得外部采用信号前不再继续扩编。
+4. **研究与评测原型（非稳定内核承诺）**：`audit/` 与 `benchmarks/` 仅用于故障审计、论文级基准与新交互探索（例如 `audit/writeback/` 验证 585 B 单工具 `attempt()` 安全写回以替代实测增耗 +86% Token 的 4 工具 `surface`）。
+
+[Kernel ABI v1](../spec/kernel-abi-v1.md) 定义六个执行原语的目标行为、本地传输与持久化契约，以及替换 TypeScript 参考实现所需的证据。原生实现的排期仍按 [RFC 队列](../spec/rfc/README.md) 决定。
+
+仓库验证使用 `pnpm test` 运行 `tests/` 下的 Vitest 套件，使用 `pnpm test:research` 单独运行本地研究套件。`pnpm test:all` 顺序运行两者。
+
+---
+
+## XIO-ISA v1 当前边界（Gate 0，2026-11-02，历史记录）
 
 本路线图的当前主线是本地、嵌入式的 Node.js/POSIX 执行内核：参考实现
 是单个宿主进程内运行的 TypeScript 包，支持 Node.js `>=22.13` 的 Linux
@@ -8,14 +23,14 @@
 和同一工作区的跨进程仲裁不属于 v1 关键路径，历史设计只作为复活参考。
 
 Core、stdlib、adapter、research 四层的职责和 issue 路由以
-[XIO-ISA v1 scope](spec/isa-v1/scope.md) 为准；无法归类的需求进入
-[RFC 队列](spec/rfc/README.md)，不能直接扩展稳定内核。
+[XIO-ISA v1 scope](../spec/isa-v1/scope.md) 为准；无法归类的需求进入
+[RFC 队列](../spec/rfc/README.md)，不能直接扩展稳定内核。
 
 ISA version、schema version、driver capability version 和 package version
 各自独立；`xio/1`、`xio/1.0`、`xio/1.1` 与未知 minor 的规则见
-[XIO-ISA v1 versioning](spec/isa-v1/versioning.md)。
+[XIO-ISA v1 versioning](../spec/isa-v1/versioning.md)。
 
-> **2026-11-03 已验证的预览增量（未发布）**：SDK `@xioflow/kernel/isa`、CLI `plan`/`execute` 和 MCP `execute` 共用入口适配；plan 不取得域，默认只作结构检查，副作用需宿主显式绑定既有 Run/capability。当前 durable opcode 仅 snapshot/rollback/status/health，其余及 transaction 保持 unsupported。MCP 取消阻止 binding 后及后续派发，不伪造已派发 snapshot 的停止。Linux 结果保留 `unreapedPids`，区分执行停止与 PID 被父进程收集。`pnpm test` 已分开 Vitest 与七个本地 Node 研究套件；conformance 报告分列可运行、目录声明和 unsupported。证据见[adapter 预览](audit/reports/isa-adapter-preview-2026-11-03.md)、[测试编排](audit/reports/test-orchestration-2026-11-03.md)与[conformance 报告](audit/reports/conformance-evidence-2026-11-03.md)。这些增量不等于 I-09、AD 全组、Q-08 或稳定发布门禁完成；24h/7d、平台与采用门仍需独立证据。
+> **2026-11-03 已验证的预览增量（未发布）**：SDK `@xioflow/kernel/isa`、CLI `plan`/`execute` 和 MCP `execute` 共用入口适配；plan 不取得域，默认只作结构检查，副作用需宿主显式绑定既有 Run/capability。当前 durable opcode 仅 snapshot/rollback/status/health，其余及 transaction 保持 unsupported。MCP 取消阻止 binding 后及后续派发，不伪造已派发 snapshot 的停止。Linux 结果保留 `unreapedPids`，区分执行停止与 PID 被父进程收集。`pnpm test` 已分开 Vitest 与七个本地 Node 研究套件；conformance 报告分列可运行、目录声明和 unsupported。证据见[adapter 预览](../audit/reports/isa-adapter-preview-2026-11-03.md)、[测试编排](../audit/reports/test-orchestration-2026-11-03.md)与[conformance 报告](../audit/reports/conformance-evidence-2026-11-03.md)。这些增量不等于 I-09、AD 全组、Q-08 或稳定发布门禁完成；24h/7d、平台与采用门仍需独立证据。
 
 > **2026-10-13 方向裁决（晚，优先于当日早间条目）**：①Rust 核心、语言绑定与 daemon/多客户端（原 P2、P4，及 P1 中的 Rust 夹具）**放弃**，归档理由与复活条件见[附录 A](#附录-a已放弃方向2026-10-13)；②P1 拆分：**P1a（协议 JSON Schema、schema v1 迁移、黑盒 conformance、TS stdio 适配器、英文规范补齐）解冻进主线**——契约是语言无关性的期权，砍实现不砍可移植契约；P1b（Rust 版 xf-fixture）删除，夹具沿用现有 TS 实现（`audit/fixture/xf-fixture.mjs`）；③AgentRuntime 以「调度 vs 策略」线为边界（ARCHITECTURE 裁决 6 修订）生长为轻量调度框架：准入/预算/取消/生命周期/checkpoint/证据门控可长，模型协议/提示词/任务分解/验收/业务编排永不进入内核；④仲裁范围如实收窄为单宿主进程（ARCHITECTURE 裁决 3 修订）：跨进程接入同一工作区显式失败（`DomainLockedError`），worktree 分域是参考模式。
 
@@ -33,15 +48,15 @@ ISA version、schema version、driver capability version 和 package version
 
 本轮加固复用现有 TypeScript 内核、SQLite journal 和平台驱动。创新集中于可验证的执行与恢复机制；模型协议、提示词、业务工具和界面由上层产品提供。Rust、daemon 和更多绑定已随 2026-10-13 方向裁决放弃（附录 A）；不以新增模块数量作为进展。
 
-> **当前接入入口**：[当前实现契约](spec/current-contract.md) 区分已实现保证、实验性 AgentRuntime 和已放弃的 Rust/daemon 方向。下面带日期的路线裁决是历史记录，不代表对应功能均已发布。
+> **当前接入入口**：[当前实现契约](../spec/current-contract.md) 区分已实现保证、实验性 AgentRuntime 和已放弃的 Rust/daemon 方向。下面带日期的路线裁决是历史记录，不代表对应功能均已发布。
 
 > **2026-10-05 作用域与资源边界**：`parentId` 定义 fail-fast 任务树，父任务通过 `waiting` 等待子任务；Run 共享 step/agent 预算持久化，命令在分配排队对象前限流。可选 `workspaceVersion` 拦截校验期间变化的依据，不承诺执行期间的文件系统隔离。`scripts/agent-soak.mjs` 提供取消、排队、写盘故障与 SIGKILL 的持续负载，报告内存、journal 和事件循环延迟。全天稳定性、journal 压缩、token/费用核算尚无完成声明。
 
-> **2026-10-05 停机增量**：新增 `AgentRuntime.shutdown()`，先停止接收和派发新工作，再取消活跃 quantum、等待命令与重建收尾，最后交还 runtime 所有权。异常不伪装成功，非协作式 callback 不伪装已经停止。协议见 [shutdown contract](spec/agent-runtime.md#shutdown-contract)，仍沿用已有 journal 和进程监督器。
+> **2026-10-05 停机增量**：新增 `AgentRuntime.shutdown()`，先停止接收和派发新工作，再取消活跃 quantum、等待命令与重建收尾，最后交还 runtime 所有权。异常不伪装成功，非协作式 callback 不伪装已经停止。协议见 [shutdown contract](../spec/agent-runtime.md#shutdown-contract)，仍沿用已有 journal 和进程监督器。
 
-> **2026-10-05 生命周期增量**：在现有 agent 内核上补充 `interrupt`，将请求中断、传播取消、等待工具结清和保留 checkpoint 分开处理。协议与边界见 [interruption contract](spec/agent-runtime.md#interruption-contract)。继续复用现有 runner 和进程驱动；本增量不引入 daemon、模型协议或另一套调度框架，也不宣称已经完成 Linux 同等范围的 AI 内核。
+> **2026-10-05 生命周期增量**：在现有 agent 内核上补充 `interrupt`，将请求中断、传播取消、等待工具结清和保留 checkpoint 分开处理。协议与边界见 [interruption contract](../spec/agent-runtime.md#interruption-contract)。继续复用现有 runner 和进程驱动；本增量不引入 daemon、模型协议或另一套调度框架，也不宣称已经完成 Linux 同等范围的 AI 内核。
 
-> **2026-10-01 主线明确**：目标是由内核持有 agent 生命周期、任务归属和工具执行权的多 agent 运行方式。创新假设收紧为「工作区变化后的观测有效性驱动调度与局部恢复」，不将通用调度、checkpoint 或 Linux 式命名当作创新。先复用现有事务观测重放做可复现的前缀恢复实验，再接入一个现有 agent runner；不先扩展完整框架。[已有方案、实验与边界](audit/observation/RECOVERY.md)。此条优先于下面保留的历史方向说明。
+> **2026-10-01 主线明确**：目标是由内核持有 agent 生命周期、任务归属和工具执行权的多 agent 运行方式。创新假设收紧为「工作区变化后的观测有效性驱动调度与局部恢复」，不将通用调度、checkpoint 或 Linux 式命名当作创新。先复用现有事务观测重放做可复现的前缀恢复实验，再接入一个现有 agent runner；不先扩展完整框架。[已有方案、实验与边界](../audit/observation/RECOVERY.md)。此条优先于下面保留的历史方向说明。
 
 > 产品目标与协议以 [`ARCHITECTURE.md`](./ARCHITECTURE.md) 为准（§0.0 产品目标、§0.2 九项架构裁决、§7 契约清单）。本文件是**执行计划与「规范 ↔ 当前实现」差异的唯一来源**。
 > 不设日期，按出口条件推进；每个阶段的出口条件满足之前，不启动依赖它的阶段。
@@ -344,16 +359,16 @@ xiocode 侧待办（已关闭，2026-09-29）：`kernel-adapter.ts` 已由 `kern
 
 ---
 
-## 11. ABI v1（1.0）冻结判据
+## 11. ABI v1 冻结判据
 
-0.x 是「已验证契约的演进期」；1.0 是「ABI 冻结承诺」：此后破坏性变更只能进入 v2。为防止 pre-1.0 无限期化，出口条件如下（每条可判真假；状态行为 2026-10-13 核对，随发布更新）：
+0.x 是已验证契约的演进期。1.0 冻结 ABI 后，破坏性变更只能进入 v2。判据的状态随发布更新。
 
 | # | 判据 | 当前状态 |
 |---|---|---|
 | 1 | 连续 ≥3 个 minor 无契约语义变更（允许新增契约；不允许修改或删除既有契约的语义） | 未满足（自 0.3.0 幂等重放起契约持续新增，无既有契约语义变更记录，连续计数从下一个 minor 起算） |
 | 2 | ≥2 个独立宿主（xiocode 之外 ≥1）通过 L1+L2 conformance（`core` 级），且其声明在案 | 未满足（xiocode 为唯一在案宿主；plain-node 运行入口已就绪，见 spec/conformance.md） |
 | 3 | schema `user_version` 迁移演练过至少 1 次跨版本升级（含崩溃现场接管） | 未满足（契约 #27 状态为「计划」） |
-| 4 | ABI 三件文档齐备且同步：协议消息形状（ARCHITECTURE §2/§4/§5）、`domain.db` schema、契约清单（§7.2）；EN 规范与中文规范结构同步（P2-3 守护） | 部分满足（契约清单与协议形状已成文；schema v1 属 P1a；双语守护待建） |
+| 4 | 协议消息形状（ARCHITECTURE §2/§4/§5）、`domain.db` schema 和契约清单（§7.2）齐备且同步。中英文规范的标题结构一致。 | 部分满足（契约清单与协议形状已成文，CI 已接入 [`check-doc-sync`](../scripts/check-doc-sync.mjs)，schema v1 属 P1a） |
 | 5 | 版本策略成文：minor 新增契约的兼容规则、`experimental` 级（AgentRuntime）可随 minor 变更的边界、弃用法从发布到移除的最短窗口 | 未满足（随本文档首次成文，待评审） |
 
 判据 1–4 全部满足即启动 1.0 发布流程；判据 5 不阻塞发布但阻塞「冻结」宣称。任何一条被破坏性变更清零时，在 CHANGELOG 如实记录并重新起算。
@@ -366,8 +381,8 @@ ROADMAP 2026-10-05 注记自认「全天稳定性、journal 压缩、token/费�
 
 | # | 判据 | 度量方式 | 当前状态 |
 |---|---|---|---|
-| 1 | 24h soak 无残留：RSS 增长、journal 尺寸增长、事件循环延迟 p99 均不超过阈值 | `XIOFLOW_SOAK_SECONDS=86400 node scripts/agent-soak.mjs`（脚本自带断言：每轮残余进程为 0、逃逸副作用不存在、租约释放、journal 故障注入下幂等；报告输出 `peakRss`、`journalEvents`、`databaseBytes`、`eventLoopP99Ms` 及 20 轮采样） | 进行中：2026-10-13 在 WSL2 Ubuntu-22.04（node driver；cgroup 未委派不可用，如实记录）启动一轮 24h 基线，数据收齐后回填阈值与结论到 audit/results/ 并在本行更新 |
-| 2 | journal 压缩落地且压缩后恢复证据可用：恢复能读旧格式与混合 journal，checkpoint 历史逐条比对通过 | E9（compact v2）：payload 7,579,626 vs 完整态对照 25,457,438 字节（-70.2%），61 个 checkpoint 边界全部恢复验证通过；测试覆盖 legacy 引用、链式恢复、坏事件后重读 | 已满足（E9 数据见 audit/observation/JOURNAL.md；注意完整 checkpoint 仍含历史前缀，长轨迹存储仍可二次增长，通用 delta codec 不在出口内） |
+| 1 | 24h soak 无残留：RSS 增长、journal 尺寸增长、事件循环延迟 p99 均不超过阈值 | 旧脚本 `scripts/agent-soak.mjs` 已于 2026-11-14（`1bf7081`）随 `AgentRuntime` 移除；历史 24h 跑测记录见 [`audit/reports/isa-soak-2026-11-02.md`](../audit/reports/isa-soak-2026-11-02.md) 与本地未入库日志 `audit/results/isa-soak-24h.log`（零残留 PID / 零租约泄漏，但 RSS 峰 2.09 GiB、DB 415 MB、事件循环 p99 10.15 s，暴露缺少自动化 journal/内存收敛） | 未满足：待基于 `KernelMedium` + `WorkspaceArbiterServer` 重建 soak 入口并补齐有界增长控制 |
+| 2 | journal 压缩落地且压缩后恢复证据可用：恢复能读旧格式与混合 journal，checkpoint 历史逐条比对通过 | E9（compact v2）：payload 7,579,626 vs 完整态对照 25,457,438 字节（-70.2%），61 个 checkpoint 边界全部恢复验证通过（历史 `AgentRuntime` 阶段数据，见 [`audit/observation/JOURNAL.md`](../audit/observation/JOURNAL.md)） | 历史阶段已验证；当前主线（无 `AgentRuntime`）的通用 journal 压缩/自动 GC 触发仍待补齐 |
 | 3 | 产物回收在故障下不破坏恢复证据：被未终结 / 未裁决 op 引用的产物不得被 prune | 契约 #44（S27）+ soak 级时长验证（判据 1 同轮覆盖） | 契约已实现；soak 时长验证随判据 1 收齐 |
 | 4 | token/费用核算**不在内核出口内**：按裁决 6「调度 vs 策略」线，计费属宿主职责；内核只提供 usage 计数事实（`getRunUsage`） | — | 已决（2026-10-13）：从出口条件移除，本文档为记录 |
 

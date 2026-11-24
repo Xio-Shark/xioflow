@@ -20,13 +20,15 @@
 
 ## 1. 互联网技术发展史映射与五大子任务拓扑
 
+任务记录位于本机的 `.xiotask/tasks/archive/2026-10/`。
+
 | 子任务 ID | 借鉴的互联网技术里程碑 | 核心机制与交付物 | 依赖 (`depends_on`) |
 | :--- | :--- | :--- | :--- |
-| **[`10-17-p1-dual-boundary-wrap-gateway`](./.xiotask/tasks/archive/2026-10/10-17-p1-dual-boundary-wrap-gateway)** | **Cloudflare 反向代理 + Docker 容器** | `xio wrap <agent>`：上层注入 `*_BASE_URL` 透明代理四大 LLM 协议与 MCP，下层用 PATH/Shell 垫片 + `xioflow-reaper` 接管全部子进程树 | `(none)` |
-| **[`10-17-p2-http304-causal-fast-forward`](./.xiotask/tasks/archive/2026-10/10-17-p2-http304-causal-fast-forward)** | **HTTP `ETag` + `304 Not Modified`** | 协议层自动提取每个 Turn 的文件读取集与 Early Cutoff 切片谓词（`computeSymbolSliceCutoffHash` / `computeDiscoverySetCutoff`）；崩溃或局部改文件重跑时对未失效前缀直接返回本地 `304` 缓存响应（0 Token 瞬时快进），长会话自动检测 Stale Read | `p1-dual-boundary-wrap-gateway` |
-| **[`10-17-p3-virtual-workspace-reconciler`](./.xiotask/tasks/archive/2026-10/10-17-p3-virtual-workspace-reconciler)** | **React Virtual DOM + `terraform plan/apply`** | 基于 `git-shadow` / CoW 挂载影子工作区（Virtual Workspace），支持声明式门禁（`--gate "pnpm test"`）与异构多 Agent 赛马/合并（`xio race`），门禁通过且无 OCC 冲突才原子 Reconcile 到真实目录 | `p1-dual-boundary-wrap-gateway` |
-| **[`10-17-p4-flight-recorder-and-time-fork`](./.xiotask/tasks/archive/2026-10/10-17-p4-flight-recorder-and-time-fork)** | **Wireshark (`.pcap`) + Git 分支时光机** | 统一录制 LLM 协议流 + 每步 Git 树 SHA + 进程树账本并对接 OTLP；支持 `xio fork --at-step N --with <agent>` 瞬时还原第 N 步文件状态并跨 Agent 分叉续跑 | `p2`, `p3` |
-| **[`10-17-p5-jepsen-audit-and-wrap-cure-benchmark`](./.xiotask/tasks/archive/2026-10/10-17-p5-jepsen-audit-and-wrap-cure-benchmark)** | **Jepsen 分布式故障注入基准** | 真实主流 Agent（Claude / Codex / Gemini / OpenCode / Qwen / Xio）双维度实证：<br/>1. 11 场景故障注入：裸跑 VIOLATED vs `xio wrap` 5/5 HOLDS；<br/>2. 真实代码重构中途故障/改文件：裸跑重头跑 vs `xio wrap` HTTP-304 快进的真实 Token 与耗时收益 | `p2`, `p3`, `p4` |
+| **`10-17-p1-dual-boundary-wrap-gateway`** | **Cloudflare 反向代理 + Docker 容器** | `xio wrap <agent>`：上层注入 `*_BASE_URL` 透明代理四大 LLM 协议与 MCP，下层用 PATH/Shell 垫片 + `xioflow-reaper` 接管全部子进程树 | `(none)` |
+| **`10-17-p2-http304-causal-fast-forward`** | **HTTP `ETag` + `304 Not Modified`** | 协议层自动提取每个 Turn 的文件读取集与 Early Cutoff 切片谓词（`computeSymbolSliceCutoffHash` / `computeDiscoverySetCutoff`）；崩溃或局部改文件重跑时对未失效前缀直接返回本地 `304` 缓存响应（0 Token 瞬时快进），长会话自动检测 Stale Read | `p1-dual-boundary-wrap-gateway` |
+| **`10-17-p3-virtual-workspace-reconciler`** | **React Virtual DOM + `terraform plan/apply`** | 基于 `git-shadow` / CoW 挂载影子工作区（Virtual Workspace），支持声明式门禁（`--gate "pnpm test"`）与异构多 Agent 赛马/合并（`xio race`），门禁通过且无 OCC 冲突才原子 Reconcile 到真实目录 | `p1-dual-boundary-wrap-gateway` |
+| **`10-17-p4-flight-recorder-and-time-fork`** | **Wireshark (`.pcap`) + Git 分支时光机** | 统一录制 LLM 协议流 + 每步 Git 树 SHA + 进程树账本并对接 OTLP；支持 `xio fork --at-step N --with <agent>` 瞬时还原第 N 步文件状态并跨 Agent 分叉续跑 | `p2`, `p3` |
+| **`10-17-p5-jepsen-audit-and-wrap-cure-benchmark`** | **Jepsen 分布式故障注入基准** | 真实主流 Agent（Claude / Codex / Gemini / OpenCode / Qwen / Xio）双维度实证：<br/>1. 11 场景故障注入：裸跑 VIOLATED vs `xio wrap` 5/5 HOLDS；<br/>2. 真实代码重构中途故障/改文件：裸跑重头跑 vs `xio wrap` HTTP-304 快进的真实 Token 与耗时收益 | `p2`, `p3`, `p4` |
 
 ```mermaid
 flowchart LR
@@ -63,7 +65,7 @@ flowchart LR
   - **动作**：
     1. 在 `audit/` 中增加 `--wrap` 对照模式，对 `claude`、`codex`、`gemini`、`opencode`、`qwen`、`xio` 跑 11 场景故障注入矩阵，输出 **Raw Harness vs `xio wrap` Harness** 对照表，并完成稳定违规项的真实模型复核；
     2. 用真实多文件代码重构任务（替代虚构的 20 客户报价玩具）评测崩溃恢复与局部改动重跑：对比「裸跑从头重来」与「`xio wrap` HTTP-304 Early Cutoff 快进」的真实 Token 消耗、API 请求数与端到端墙钟耗时。
-  - **Verify**：输出可一键复现的 [`audit/reports/wrap-before-after.md`](./audit/reports/wrap-before-after.md) 与 `audit/repro/` 脚本，`pnpm typecheck && pnpm check:tla && pnpm test && pnpm verify:package` 全绿。
+  - **Verify**：输出可一键复现的 [`audit/reports/wrap-before-after.md`](../../audit/reports/wrap-before-after.md) 与 `audit/repro/` 脚本，`pnpm typecheck && pnpm check:tla && pnpm test && pnpm verify:package` 全绿。
 
 ---
 

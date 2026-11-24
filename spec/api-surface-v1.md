@@ -1,12 +1,11 @@
 # XIO-ISA v1 API surface inventory
 
-**Status:** inventory for Gate 0 (A-02), 2026-11-02
+**Status:** historical Gate 0 inventory (A-02), 2026-11-02
 **Machine-readable source:** [`api-surface-v1.json`](api-surface-v1.json)
 
-This document records the public surface that the 0.x package currently
-publishes. It classifies existing exports before the v1 root is narrowed; A-02
-does not remove or rename a runtime export. The JSON file is the CI-readable
-record and must be updated in the same change as an export change.
+This document and the accompanying JSON preserve the 0.x surface reviewed at
+Gate 0. See [package.json](../package.json) and [src/index.ts](../src/index.ts)
+for the current package entry points and root exports.
 
 ## Status meanings
 
@@ -21,7 +20,7 @@ record and must be updated in the same change as an export change.
 
 | Package path | Source | Kind | Status | Notes |
 | --- | --- | --- | --- | --- |
-| `@xioflow/kernel` | `src/index.ts` | library root | `preview` | The current root is intentionally wider than the future v1 root. The stable v1 target is `execute`, ISA types, capability types, and supported driver contracts once those exist. |
+| `@xioflow/kernel` | `src/index.ts` | library root | `preview` | Gate 0 proposed narrowing this root to `execute`, ISA types, capability types, and supported driver contracts. |
 | `@xioflow/kernel/testing` | `src/testing/contract-suite.ts` | conformance helper | `stable` | Test-only contract surface; not a runtime execution API. |
 | `@xioflow/kernel/isa` | `src/isa/public.ts` | bounded ISA SDK | `preview` | Explicit execute/types surface. Side effects require host bindings; unsupported opcodes and transaction mode remain explicit. |
 | `@xioflow/kernel/testing/plain` | `src/testing/plain-runner.ts` | conformance runner | `stable` | Dependency-free runner for black-box verification. |
@@ -30,9 +29,8 @@ record and must be updated in the same change as an export change.
 
 ## Root re-export inventory
 
-The following modules are reachable through `src/index.ts`. The `source` and
-`status` values are mirrored in `api-surface-v1.json` so CI can reject an
-unreviewed surface change.
+The following modules were reachable through `src/index.ts` at Gate 0. The
+`source` and `status` values are mirrored in `api-surface-v1.json`.
 
 | Source module | Status | Layer | Boundary |
 | --- | --- | --- | --- |
@@ -75,16 +73,12 @@ unreviewed surface change.
 | `src/gateway/virtual-workspace.ts` | `experimental` | research | Shadow/race experiment. |
 | `src/gateway/time-fork.ts` | `experimental` | research | Trace/fork experiment. |
 
-The inventory deliberately leaves the current wide root in place. A later
-task may add deprecation warnings or a narrower export map, but that change
-must preserve the current contract until an ISA v1 migration is available.
-
 ## Direct source exports required by A-02
 
 - `src/types.ts`: the complete named-export list is in the JSON entry for this
   file; these are current contract facts and errors, not ISA v1 instructions.
 - `src/quick-run.ts`: `QuickRunOptions`, `quickRun` (`preview`, stdlib).
 - `src/cli.ts`: no named exports; `xioflow` and `xio` are package bin adapters.
-- `src/index.ts`: root wildcard modules and explicit named re-exports are listed
-  in the JSON record; no new export may be added without updating both files.
+- `src/index.ts`: the JSON snapshot lists wildcard modules and explicit named
+  re-exports as of Gate 0.
 

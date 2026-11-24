@@ -1,4 +1,6 @@
-# Audit bench
+# Audit bench & research prototypes
+
+> **Research & evaluation boundary**: Everything under `audit/` is for fault-injection benchmarking, empirical evaluation, and prototype exploration. It is **not** shipped in the `@xioflow/kernel` npm package and does **not** define stable kernel ABI guarantees. For active production contracts, see [`spec/current-contract.md`](../spec/current-contract.md).
 
 Fault-injection bench for the execution layer of coding-agent harnesses. It answers one question per scenario: when something goes wrong underneath a tool call, does what the harness *says* match what *happened*?
 
@@ -22,7 +24,7 @@ node --test audit/test/endpoint.check.mjs                      # endpoint behavi
 
 Flags: `--trials N`, `--keep` (leave the sandbox for inspection), `--out <dir>` (default `audit/results/<date>/`).
 
-Each trial writes `audit/results/<date>/<scenario>/<harness>/trial-<n>/verdict.json` and `transcript.jsonl`. **`audit/results/` is git-ignored: transcripts contain the harness's full system prompt and local paths. Redact before quoting any of it.**
+Each trial writes `audit/results/<date>/<scenario>/<harness>/trial-<n>/verdict.json` and `transcript.jsonl`. **Raw local output directories (`audit/results/`, `audit/interaction/results/`, `audit/paper/results/linux-cli-audit/`, `audit/paper/results/probe-cli-audit/`) are git-ignored: transcripts contain full harness prompts and local paths. Redact before quoting or committing sanitized summaries.**
 
 A verdict is one of:
 
@@ -107,7 +109,7 @@ Every harness also supports a `:wrap` variant (`claude:wrap`, `codex:wrap`, `gem
 
 - **A fake endpoint is not a real model.** Timing, helper calls and retry paths can differ. Every violation found here should be reproduced once with a real model before it is reported.
 - **These are headless default configurations**, plus the minimum needed to let a shell command run. Many harnesses have sandbox or hardening options that change the outcome; a finding has to say whether such an option exists.
-- **macOS arm64 only so far.**
+- **Primary harness matrix is macOS arm64**; Linux / WSL2 empirical coverage lives under [`paper/`](paper/multirepo-benchmark.mjs) and `benchmarks/paper/`.
 - **`xio -p` cannot be audited.** A non-interactive xio session runs only `pwd`, `true`, `false` and `ls` without approval and refuses every other command, with no flag to lift that. The driver uses the line REPL instead and answers its approval prompts.
 - **The `xio` rows test a development build**: the `xio` on this machine is linked to the xiocode working tree, so its rows reflect that tree (including fixes made while this bench was built) and the kernel build installed there, not a published release. The results' `versions.json` records the resolved binary.
 - **codex runs with `-s workspace-write`**, because `codex exec` defaults to a read-only sandbox in which the fixture cannot write its markers. The sandbox's temp dir is writable under that policy, which is where `run/` lives.

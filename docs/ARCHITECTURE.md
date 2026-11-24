@@ -1,14 +1,16 @@
 # xioflow 内核与 xiocode 发行版架构与协议规范
 
+> **2026-11-24 实现现状指针**：自 `1bf7081`（2026-11-14）起，历史实验性 `AgentRuntime`（`src/agents/`）已移除，仓库现行分层为「稳定执行内核（`ExecutionDomain`/`ProcessSupervisor`/`RecoveryEngine`/平台与隔离驱动）+ 活跃 OS Medium / 本地 `0600` UDS Micro-Arbiter / CLI `xio wrap` + 冻结预览的 `XIO-ISA` + 研究原型 `audit/`」。正文保留原始协议设计脉络；**当前已实现契约与真实边界以 [当前实现契约](../spec/current-contract.md) 与 [ROADMAP.md](./ROADMAP.md) 顶部裁决为准**。
+
 > **2026-11-03 ISA 预览边界（未发布）**：`@xioflow/kernel/isa`、CLI `plan`/`execute` 与 MCP `execute` 已有预览入口；计划检查不取得执行域，未提供宿主策略时只做结构预检并报告 `capability: 'not_requested'`。副作用绑定必须由宿主提供既有 domain、supervisor、workspace 与持久化 capability，`programId` 对应已登记 Run，副作用要求 Run 为 running；当前只接通 snapshot/rollback/status/health，其他 opcode 和 transaction 明确 unsupported。旧入口尚未全部迁移，不能据此声明稳定 ISA 或完整 adapter 等价性。
 
-> **2026-10-13 内核基础加固（未发布）**：同一取得的执行域统一协调各监督器入口的在飞执行、服务归属、读观测与事务提交。产物创建和回收依据明确的所有权事实，符号链接作为保守路径依赖。契约 63–65 覆盖这些边界；兼容性与限制以[当前实现契约](spec/current-contract.md#domain-coordination-and-artifact-ownership)为准。
+> **2026-10-13 内核基础加固（未发布）**：同一取得的执行域统一协调各监督器入口的在飞执行、服务归属、读观测与事务提交。产物创建和回收依据明确的所有权事实，符号链接作为保守路径依赖。契约 63–65 覆盖这些边界；兼容性与限制以[当前实现契约](../spec/current-contract.md#domain-coordination-and-artifact-ownership)为准。
 
 > **2026-10-13 方向裁决（晚，优先于当日早间条目）**：Rust 核心、语言绑定与 daemon/多客户端方向**放弃**（理由与复活条件见 `ROADMAP.md` 附录 A）。据此修订裁决 3（仲裁范围以单宿主进程为界：同进程多入口共享仲裁，跨进程接入同一工作区显式失败，daemon 语义退场）、裁决 5（TypeScript 嵌入式核心即参考实现）与裁决 6（确立「调度 vs 策略」线，AgentRuntime 据此生长）。§5 的 daemon 设计材料保留为历史记录，其消息形状仍是黑盒 conformance 的传输契约基线。
 
 > **本文位置**：这是 xioflow 内核仓的权威协议规范。第 0–5、7–8 节为内核协议；第 6 节只界定发行版与内核的边界，发行版内部结构见各发行版仓库。分阶段落地路线与当前实现差异见 [`ROADMAP.md`](./ROADMAP.md)。
 
-> **状态**：本文同时保留目标态设计。接入当前包先读[当前实现契约](spec/current-contract.md)：执行核心是嵌入式 TypeScript/Node.js；`AgentRuntime` 是实验性扩展；Rust、daemon 与语言绑定方向已于 2026-10-13 放弃（见 ROADMAP 附录 A），其设计材料保留为历史记录。发布与本地未发布变更以 `CHANGELOG.md` 为界。
+> **状态**：本文同时保留目标态设计。接入当前包先读[当前实现契约](../spec/current-contract.md)：执行核心是嵌入式 TypeScript/Node.js；`AgentRuntime` 是实验性扩展；Rust、daemon 与语言绑定方向已于 2026-10-13 放弃（见 ROADMAP 附录 A），其设计材料保留为历史记录。发布与本地未发布变更以 `CHANGELOG.md` 为界。
 > **核心定位**：  
 > - **xioflow**：面向 Agent 框架作者的受监督执行内核。执行核心提供执行域管理、受监督进程、资源仲裁、停止确认、工作区快照与回滚、SQLite 持久化与恢复；实验性 `AgentRuntime` 提供协作式调度、任务作用域和预算。模型协议、提示词与业务工具留在发行版。
 > - **xiocode**：基于 xioflow 装配的参考发行版，一个完整的本地 coding agent（模型接入、编程工具、权限策略、CLI/TUI），用来展示内核能力；装配方式见 xiocode 仓的 ARCHITECTURE.md。  
@@ -414,7 +416,7 @@ export type IdentityVerificationResult =
 7. [事务提交] 原子写入 OperationResult 并根据确认事实释放相关资源占用
 ```
 
-**无法提供受控启动的驱动**必须声明 `capabilities.gatedSpawn = false`。监督器将该能力以 `Operation.spawnGated` 随意图原子持久化；恢复使用原始记录，不能拿恢复时 driver 的能力补充历史证据。`intent_registered` 且无身份的记录，只有 `spawnGated: true` 能证明命令未放行；false 或缺省均判为 `indeterminate` 并保留租约。旧库迁移不补造证据。进程表为空也不能证明未执行，因为命令可能已经完成副作用。详见[当前恢复契约](spec/current-contract.md#crash-recovery-and-launch-evidence)。
+**无法提供受控启动的驱动**必须声明 `capabilities.gatedSpawn = false`。监督器将该能力以 `Operation.spawnGated` 随意图原子持久化；恢复使用原始记录，不能拿恢复时 driver 的能力补充历史证据。`intent_registered` 且无身份的记录，只有 `spawnGated: true` 能证明命令未放行；false 或缺省均判为 `indeterminate` 并保留租约。旧库迁移不补造证据。进程表为空也不能证明未执行，因为命令可能已经完成副作用。详见[当前恢复契约](../spec/current-contract.md#crash-recovery-and-launch-evidence)。
 
 ### 3.2 资源恢复协议：先建隔离，再开新操作 (Recovery-Before-Execution Protocol)
 启动内核时，严禁先接收新操作再慢悠悠恢复：
@@ -582,11 +584,11 @@ executeProcess(op) 准入与重放判定表：
 
 ### 3.10 实验性 agent 生命周期与依据感知调度
 
-`AgentRuntime` 将 agent 身份、输入、父子关系、checkpoint、轮次预算和协作式调度放进执行域，复用 SQLite journal。发行版仍提供模型、工具和单轮执行 adapter。派发前的观测校验、有效 checkpoint 选择、暂停和恢复协议见 [实验性运行时规范](spec/agent-runtime.md)；验证见 `tests/agents/` 与 E6。这是 0.7.0 起随包发布的实验性增量，不代表完整多 agent 内核已经完成。按 2026-10-13 方向裁决，AgentRuntime 的生长边界即裁决 6 的「调度 vs 策略」线：调度、预算、取消与生命周期原语可继续生长；模型协议、提示词、任务分解与验收策略永不进入内核。「supervisor 与 AgentRuntime 可独立使用」保持不变（见当前实现契约）。
+`AgentRuntime` 将 agent 身份、输入、父子关系、checkpoint、轮次预算和协作式调度放进执行域，复用 SQLite journal。发行版仍提供模型、工具和单轮执行 adapter。派发前的观测校验、有效 checkpoint 选择、暂停和恢复协议见 [实验性运行时规范](../spec/agent-runtime.md)；验证见 `tests/agents/` 与 E6。这是 0.7.0 起随包发布的实验性增量，不代表完整多 agent 内核已经完成。按 2026-10-13 方向裁决，AgentRuntime 的生长边界即裁决 6 的「调度 vs 策略」线：调度、预算、取消与生命周期原语可继续生长；模型协议、提示词、任务分解与验收策略永不进入内核。「supervisor 与 AgentRuntime 可独立使用」保持不变（见当前实现契约）。
 
-`interrupt` 的协议区分取消请求和结清：先记录请求，再通知 adapter 并取消受管命令，等待当前批次结束后保留旧 checkpoint 与已花费预算。它不强杀 JavaScript adapter，不把进程停止未确认改写成成功；完整边界见 [中断契约](spec/agent-runtime.md#interruption-contract)。
+`interrupt` 的协议区分取消请求和结清：先记录请求，再通知 adapter 并取消受管命令，等待当前批次结束后保留旧 checkpoint 与已花费预算。它不强杀 JavaScript adapter，不把进程停止未确认改写成成功；完整边界见 [中断契约](../spec/agent-runtime.md#interruption-contract)。
 
-`shutdown` 先关闭新工作的准入，再等待活跃 quantum、受管命令和工作区重建结清，最后释放 runtime 所有权。它不关闭 domain，也不释放结果未确定的操作租约；完整边界见 [停机契约](spec/agent-runtime.md#shutdown-contract)。
+`shutdown` 先关闭新工作的准入，再等待活跃 quantum、受管命令和工作区重建结清，最后释放 runtime 所有权。它不关闭 domain，也不释放结果未确定的操作租约；完整边界见 [停机契约](../spec/agent-runtime.md#shutdown-contract)。
 
 ## 4. 平台驱动契约与停止确认流水线
 
@@ -905,7 +907,7 @@ domainBudget = {
   | **L4 多客户端** | §5 daemon 模式 | 声明支持 daemon 的实现全部通过 |
   | **H 平台硬限制** | cgroup / Job Object | 按能力门控 |
 - **能力门控**：驱动未声明的能力对应条目必须报告为 `unsupported`（附能力名），**不得计为通过**，也不得静默跳过。
-- **对外合规分级**（面向第三方实现与宿主，2026-10-13 增补）：上面 L1–H 是套件内部等级；对外声明兼容性用下面三级，运行方式见 [conformance 入口](spec/conformance.md)：
+- **对外合规分级**（面向第三方实现与宿主，2026-10-13 增补）：上面 L1–H 是套件内部等级；对外声明兼容性用下面三级，运行方式见 [conformance 入口](../spec/conformance.md)：
   | 合规级 | 要求 | 语义 |
   |---|---|---|
   | **core** | L1 + L2 全部通过（H 中已声明能力对应的条目不得为 unsupported） | 「xioflow-compatible/core」的最低线：执行事实诚实性（启动、停止、输出、恢复、所有权）完整 |

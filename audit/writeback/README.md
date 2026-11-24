@@ -1,6 +1,6 @@
 # Safe Writeback Prototype (`audit/writeback`)
 
-面向「并发修改时的安全写回」核心假设的独立最小原型，与存量 `src/**`、`package.json`、`scripts/test.mjs` 及 `audit/interaction/` 完全隔离。
+面向「并发修改时的安全写回」核心假设的独立原型，使用内核构建产物。仓库的 `pnpm test:research` 会运行本目录的回归测试。
 
 ## 设计形态（1 工具 + 3 机制）
 
@@ -25,6 +25,8 @@
 | [`results/deterministic-comparison.json`](./results/deterministic-comparison.json) | 5 轮 160 次基准原始 JSON 数据 |
 
 ## 运行命令
+
+先执行 `pnpm build` 和 `pnpm build:native`。
 
 ```bash
 # 运行全部 14 条单元测试与回归测试
