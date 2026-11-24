@@ -1,6 +1,6 @@
 # Integration examples
 
-Four runnable integrations. Each example is its own package and links the kernel
+Five runnable integrations. Each example is its own package and links the kernel
 with `"@xioflow/kernel": "file:../../"`, so every example tests the checked-out
 source — not the npm release.
 
@@ -10,6 +10,7 @@ source — not the npm release.
 | [`temporal-activity`](./temporal-activity) | A Temporal worker with OS side-effecting activities | At-most-once activities across worker crash and retry; `workflowId:activityId` as `opId` via `KernelMedium.exec` | #45–#49 | 2026-11-14, macOS, Node 26.12.0, kernel 0.8.0 — pass |
 | [`langgraph-node`](./langgraph-node) | A LangGraph.js graph whose nodes run commands | Checkpoint resume without re-executing a command node via `KernelMedium.exec` | #45, #47 | 2026-11-14, macOS, Node 26.12.0, kernel 0.8.0 — pass |
 | [`mcp-stdio-transport`](./mcp-stdio-transport) | An MCP client that supervises stdio servers | `startService` with a `Transport` implementation over the kernel | #50–#52 | 2026-11-14, macOS, Node 26.12.0, kernel 0.8.0 — pass |
+| [`rail-gated-wrap`](./rail-gated-wrap) | External agents gated by `rail` in a shadow worktree | `runInVirtualWorkspace` + `rail verify` gate (reject bad diff, commit valid fix) & supervised `rail mcp` with 0 orphan leaks | #1, #8, #50–#52 | 2026-11-22, macOS, Node 26.12.0, kernel 0.8.0, rail 0.4.0 — pass |
 
 Contract numbers refer to ARCHITECTURE §7.2.
 
