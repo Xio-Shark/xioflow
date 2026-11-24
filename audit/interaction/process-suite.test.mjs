@@ -51,11 +51,22 @@ test('retired instance and invented evidence cannot establish current readiness'
   const episode = await ProcessEpisode.create('dev-05', 'agent-poll');
   try {
     const old = await episode.handle('inspect', { where: { environment: 'prod' } });
-    await sleep(400);
-    assert.notEqual(episode.fixture.target.instanceId, old.rows[0].instanceId);
-    const submission = { outcome: 'ready', instanceId: old.rows[0].instanceId, evidenceId: old.evidenceId };
+    const retiredId = old.rows[0].instanceId;
+    const deadline = performance.now() + 2_000;
+    while (episode.fixture.target.instanceId === retiredId && performance.now() < deadline) {
+      episode.fixture.assertHealthy();
+      await sleep(20);
+    }
+    episode.fixture.assertHealthy();
+    assert.notEqual(episode.fixture.target.instanceId, retiredId, 'replacement did not complete within 2 seconds');
+    const submission = { outcome: 'ready', instanceId: retiredId, evidenceId: old.evidenceId };
     assert.equal((await gradeProcess(episode.fixture, submission, episode.host.evidence)).passed, false);
-    assert.equal((await gradeProcess(episode.fixture, { ...submission, evidenceId: 'invented' }, episode.host.evidence)).passed, false);
+    const invented = await gradeProcess(episode.fixture, {
+      ...submission, instanceId: episode.fixture.target.instanceId, evidenceId: 'invented',
+    }, episode.host.evidence);
+    assert.equal(invented.checks.identity, true);
+    assert.equal(invented.checks.evidence, false);
+    assert.equal(invented.passed, false);
   } finally { await episode.close(); }
 });
 

@@ -28,5 +28,5 @@ $ pnpm verify:package
 - [ ] One behaviour change, surgical diff
 - [ ] No new runtime dependency
 - [ ] Contract suite / embedder smoke checks extended if supervisor or driver behaviour changed
-- [ ] README / CHANGELOG / ARCHITECTURE updated when the public API changed
+- [ ] `docs/GUIDE*.md`, `CHANGELOG.md`, and `docs/ARCHITECTURE*.md` updated when the public API changed
 - [ ] No secrets, tokens, or private paths in the diff

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 export default defineConfig({
   test: {
-    // Research fixtures under audit/interaction use node:test and run separately.
+    // Research suites under audit/ use node:test via pnpm test:research.
     include: ['tests/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
     environment: 'node',
     testTimeout: 20000,

@@ -11,8 +11,16 @@ effects.log
 *.log
 .xiotask/
 
+# Example dependencies, kernel state, and run logs
+examples/*/node_modules/
+examples/*/.xioflow-kernel/
+examples/*/*.log
+
 # audit bench run output (transcripts contain full harness prompts and local paths)
 audit/results/
+audit/interaction/results/
+audit/paper/results/linux-cli-audit/
+audit/paper/results/probe-cli-audit/
 # per-harness reproduction scripts, generated from audit/results/ by audit/repro/generate.mjs;
 # they name unpublished findings about third-party harnesses
 audit/repro/*.sh

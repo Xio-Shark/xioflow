@@ -57,7 +57,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm build:native
+      - name: Core kernel tests
+        run: pnpm test
+      - name: Local research tests
+        run: pnpm test:research
       - run: pnpm verify:package
 
       - name: Report publish mode

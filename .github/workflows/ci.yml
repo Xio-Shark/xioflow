@@ -28,15 +28,20 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:boundaries
+      - run: pnpm check:doc-links
       - run: pnpm typecheck
       # The gateway suite spawns the packaged CLI (dist/cli.js) and the process-tree
       # assertions require the native reaper helper; both live under dist/, which is
       # gitignored, so build both before testing.
       - run: pnpm build
       - run: pnpm build:native
-      - run: pnpm test
+      - name: Core kernel tests
+        run: pnpm test
         env:
           XIOFLOW_EXPECT_READ_TRACKING: atime
+      - name: Local research tests
+        run: pnpm test:research
       - run: pnpm verify:package
 
   cgroup:
@@ -67,8 +72,7 @@ jobs:
     uses: ./.github/workflows/native.yml
 
   doc-sync:
-    # Structural guard between ARCHITECTURE.md (authoritative) and
-    # ARCHITECTURE.en.md: the numbered heading trees must not drift apart.
+    # Check the numbered headings of the architecture spec and its English mirror under docs/.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
