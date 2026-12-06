@@ -31,7 +31,17 @@ const DEFAULT_SKIP = new Set(['.git', '.xioflow-kernel', '.xioflow']);
 const ATIME_MARGIN_S = 2;
 
 export function resetAccessTime(abs: string, st: fs.BigIntStats): void {
-  const mtime = Number(st.mtimeNs) / 1e9;
+  let mtime = Number(st.mtimeNs) / 1e9;
+  if (st.mtimeNs > 0n) {
+    // float64 在 ~1.8e9 秒量级只有 ~238ns 精度，可能把刚过微秒边界的值向下舍入到前一微秒；
+    // 若底层 utimes 按微秒截断，mtimeNs 会回退 >= 1000ns 并触发 ignored-manifest 误判。
+    // 向上补齐到原微秒桶，在纳秒 API 下偏差也仅增加 1~2 ULP（< 500ns）。
+    const sec = Number(st.mtimeNs / 1_000_000_000n);
+    const targetUs = Math.floor(Number(st.mtimeNs % 1_000_000_000n) / 1000);
+    for (let i = 0; i < 4 && Math.floor((mtime - sec) * 1e6) < targetUs; i++) {
+      mtime += Math.abs(mtime) * Number.EPSILON || 1e-9;
+    }
+  }
   fs.utimesSync(abs, mtime - ATIME_MARGIN_S, mtime);
 }
 

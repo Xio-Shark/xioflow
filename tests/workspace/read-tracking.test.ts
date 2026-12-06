@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { collectReadSet, collectReadTracking, normalizeAccessTimes, probeReadTracking } from '../../src/workspace/read-tracking.js';
+import { collectReadSet, collectReadTracking, normalizeAccessTimes, probeReadTracking, resetAccessTime } from '../../src/workspace/read-tracking.js';
 
 describe('access-time read tracking', () => {
   let root: string;
@@ -77,5 +77,27 @@ describe('access-time read tracking', () => {
     });
     expect(probeReadTracking(root)).toBe(mode === 'equal' ? 'atime' : 'unobserved');
     expect(fs.readdirSync(root).some((name) => name.startsWith('.xioflow-atime-probe-'))).toBe(false);
+  });
+
+  it('keeps mtime within 1us of the original nanosecond timestamp even under microsecond-truncating utimes', () => {
+    const file = path.join(root, 'boundary.txt');
+    fs.writeFileSync(file, 'boundary');
+    const calls: number[] = [];
+    vi.spyOn(fs, 'utimesSync').mockImplementation((_path, _atime, mtime) => {
+      calls.push(Number(mtime));
+    });
+
+    // 1795517472.000001s rounds down to .00000095367s in float64; microsecond truncation would drop 1000ns.
+    const boundaryNs = 1795517472_000_001_000n;
+    const fakeStat = { ...fs.lstatSync(file, { bigint: true }), mtimeNs: boundaryNs };
+    resetAccessTime(file, fakeStat);
+
+    expect(calls).toHaveLength(1);
+    const writtenSec = Math.floor(calls[0]);
+    const truncatedUs = Math.floor((calls[0] - writtenSec) * 1e6);
+    const truncatedNs = BigInt(writtenSec) * 1_000_000_000n + BigInt(truncatedUs) * 1000n;
+    const nsDiff = BigInt(Math.round(calls[0] * 1e9)) - boundaryNs;
+    expect(boundaryNs - truncatedNs).toBeLessThan(1000n);
+    expect(nsDiff >= 0n ? nsDiff : -nsDiff).toBeLessThan(1000n);
   });
 });
