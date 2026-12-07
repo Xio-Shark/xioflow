@@ -69,10 +69,19 @@ describe('access-time read tracking', () => {
     const readFileSync = fs.readFileSync;
     vi.spyOn(fs, 'readFileSync').mockImplementation((file, options) => {
       if (typeof file === 'number') throw new Error('Expected an atime probe path, not a file descriptor');
-      const before = fs.statSync(file);
+      const before = fs.statSync(file, { bigint: true });
       const value = readFileSync(file, options);
-      const mtime = before.mtimeMs / 1000;
-      fs.utimesSync(file, mode === 'equal' ? mtime : before.atimeMs / 1000, mtime);
+      const mtime = Number(before.mtimeNs) / 1e9;
+      let atime = mode === 'equal' ? mtime : Number(before.atimeNs) / 1e9;
+      fs.utimesSync(file, atime, mtime);
+      if (mode === 'unchanged') {
+        // float64 seconds can round up by 1 ULP (~238ns) on nanosecond filesystems (e.g. Linux ext4);
+        // step down until the written atimeNs is provably <= before.atimeNs to faithfully simulate noatime.
+        for (let i = 0; i < 4 && fs.statSync(file, { bigint: true }).atimeNs > before.atimeNs; i++) {
+          atime -= Math.abs(atime) * Number.EPSILON || 1e-9;
+          fs.utimesSync(file, atime, mtime);
+        }
+      }
       return value;
     });
     expect(probeReadTracking(root)).toBe(mode === 'equal' ? 'atime' : 'unobserved');
