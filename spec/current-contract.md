@@ -237,8 +237,10 @@ identity-bound terminal fact remains usable while the caller retains that origin
 identity; it cannot authorize a newer session that reused the same PID. Timed-out
 tree waiters detach rather than accumulating in a live session. The retention
 regression uses real cancelled processes and garbage collection, not a simulated
-successful stop. This removes one lifetime retention source; journal and agent
-history still require the planned lifetime bounds below.
+successful stop. Long-lived in-memory caches in `SessionView`, `MediumBlobStore`,
+`KernelMedium`, `WorkspaceArbiterServer`, and `CgroupPlatformDriver` enforce LRU
+and byte bounds, and settled journal history is bounded by crash-consistent
+compaction (`ExecutionDomain.compactJournal()` / `KernelCompactionPolicy`).
 
 ## Crash recovery and launch evidence
 
@@ -301,11 +303,28 @@ contract artifacts (JSON Schema, black-box conformance) remain available for
 portable contract testing. Linux is an analogy for the kernel/distribution
 boundary, not an equivalence claim about capabilities.
 
-No automated journal compaction trigger or domain-wide lifetime memory bound is
-implemented. Historical soak runs recorded under `audit/reports/isa-soak-2026-11-02.md`
-used the now-removed `scripts/agent-soak.mjs` harness (and observed unbounded
-journal/RSS growth over 24 h); a replacement soak harness targeting `KernelMedium`
-and `WorkspaceArbiterServer` remains open work.
+Safe, crash-consistent SQLite journal and historical operation compaction is
+implemented via `ExecutionDomain.compactJournal()` / `SqliteStore.compactJournal()`
+(`src/store/sqlite-compaction.ts`), invoked both manually (including via
+`KernelMedium.prune()`) and automatically by `KernelMedium` under
+`KernelCompactionPolicy` (defaulting to every 250 completed operations, keeping
+at least 256 recent settled operations for `opId` idempotent replay and capping
+retained settled operations at 2,000, with `PRAGMA wal_checkpoint(TRUNCATE)` and
+automatic `VACUUM`). Compaction runs inside a single epoch-fenced transaction
+and strictly preserves all 11 invariants (`scripts/check-invariants.mjs`): active
+operations, unadjudicated `indeterminate` operations (along with their leases and
+artifacts), unsettled `TX_BEGUN`/`TX_COMMITTING` crash barriers, live snapshots
+(and post-snapshot confinement evidence), and operations within the replay
+retention window are never evicted.
+
+`scripts/kernel-soak.mjs` (`pnpm soak:smoke`) replaces the removed
+`scripts/agent-soak.mjs` harness and exercises `KernelMedium` and
+`WorkspaceArbiterServer` under concurrent multi-client UDS load, custom signals,
+soft output budgets, `await` cancellation, isolated 3-way CAS writeback, external
+client `SIGKILL` reaping, and host crash recovery, checking RSS, SQLite+WAL size,
+event-loop delay p99, residual PIDs/leases/forks, and all 11 SQLite invariants.
+Short-duration smoke runs pass locally; a full 24 h wall-clock soak run remains
+open evidence for ROADMAP §12 criterion 1.
 
 ## Verifying an implementation
 

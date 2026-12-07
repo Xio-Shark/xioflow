@@ -87,6 +87,7 @@
     "generate:isa-registry": "node scripts/generate-isa-registry.mjs",
     "check:tla": "node scripts/check-tla.mjs",
     "benchmark:isa": "pnpm build && node scripts/isa-benchmark.mjs",
+    "soak:smoke": "pnpm build && node scripts/kernel-soak.mjs --mode quick",
     "verify:package": "node scripts/verify-package.mjs",
     "prepack": "npm run build && npm run build:native"
   },

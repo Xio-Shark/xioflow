@@ -381,9 +381,9 @@ ROADMAP 2026-10-05 注记自认「全天稳定性、journal 压缩、token/费�
 
 | # | 判据 | 度量方式 | 当前状态 |
 |---|---|---|---|
-| 1 | 24h soak 无残留：RSS 增长、journal 尺寸增长、事件循环延迟 p99 均不超过阈值 | 旧脚本 `scripts/agent-soak.mjs` 已于 2026-11-14（`1bf7081`）随 `AgentRuntime` 移除；历史 24h 跑测记录见 [`audit/reports/isa-soak-2026-11-02.md`](../audit/reports/isa-soak-2026-11-02.md) 与本地未入库日志 `audit/results/isa-soak-24h.log`（零残留 PID / 零租约泄漏，但 RSS 峰 2.09 GiB、DB 415 MB、事件循环 p99 10.15 s，暴露缺少自动化 journal/内存收敛） | 未满足：待基于 `KernelMedium` + `WorkspaceArbiterServer` 重建 soak 入口并补齐有界增长控制 |
-| 2 | journal 压缩落地且压缩后恢复证据可用：恢复能读旧格式与混合 journal，checkpoint 历史逐条比对通过 | E9（compact v2）：payload 7,579,626 vs 完整态对照 25,457,438 字节（-70.2%），61 个 checkpoint 边界全部恢复验证通过（历史 `AgentRuntime` 阶段数据，见 [`audit/observation/JOURNAL.md`](../audit/observation/JOURNAL.md)） | 历史阶段已验证；当前主线（无 `AgentRuntime`）的通用 journal 压缩/自动 GC 触发仍待补齐 |
-| 3 | 产物回收在故障下不破坏恢复证据：被未终结 / 未裁决 op 引用的产物不得被 prune | 契约 #44（S27）+ soak 级时长验证（判据 1 同轮覆盖） | 契约已实现；soak 时长验证随判据 1 收齐 |
+| 1 | 24h soak 无残留：RSS 增长、journal 尺寸增长、事件循环延迟 p99 均不超过阈值 | 已新建面向 `KernelMedium` + `WorkspaceArbiterServer` 的可复现 soak/混沌压测脚本 [`scripts/kernel-soak.mjs`](../scripts/kernel-soak.mjs)（`pnpm soak:smoke` 支持短时 CI 回归，`--mode soak` / `24h` 支持长时浸泡，实测输出 RSS、SQLite+WAL 体积、事件循环延迟 p99、残余 PID/租约/fork 及全部 11 条 SQLite 不变量核查）；历史上旧 `AgentRuntime` 阶段 24h 记录见 [`audit/reports/isa-soak-2026-11-02.md`](../audit/reports/isa-soak-2026-11-02.md) | 部分满足：有界内存控制、自动 journal 压缩与短时 smoke 回归已本地验证通过（零残留、11/11 不变量通过）；完整 24h 墙钟长跑仍待独立执行 |
+| 2 | journal 压缩落地且压缩后恢复证据可用：恢复能读旧格式与混合 journal，checkpoint 历史逐条比对通过 | 通用崩溃一致压缩已落地于 [`src/store/sqlite-compaction.ts`](../src/store/sqlite-compaction.ts)（`ExecutionDomain.compactJournal()`、`KernelMedium` 自动触发 `KernelCompactionPolicy` 与 `KernelMedium.prune()`），原子清理过期/超额已终结操作及已完成 `TX_*` 组并执行 WAL checkpoint/`VACUUM`，严格守住全部 11 条 `scripts/check-invariants.mjs` 不变量、活跃操作、未裁决 `indeterminate`（及其租约/产物）、未结清 `TX_COMMITTING` 屏障、存活快照（含快照后受限证据）与保留窗口内 `opId` 幂等重放；测试见 [`tests/store/compaction-and-bounds.test.ts`](../tests/store/compaction-and-bounds.test.ts) | 已实现并经单元测试与短时 soak 验证 |
+| 3 | 产物回收在故障下不破坏恢复证据：被未终结 / 未裁决 op 引用的产物不得被 prune | 契约 #44（S27）+ `tests/store/compaction-and-bounds.test.ts` + `scripts/kernel-soak.mjs` 故障与压缩联动核查 | 契约与短时 soak 已通过；24h 墙钟时长验证随判据 1 收齐 |
 | 4 | token/费用核算**不在内核出口内**：按裁决 6「调度 vs 策略」线，计费属宿主职责；内核只提供 usage 计数事实（`getRunUsage`） | — | 已决（2026-10-13）：从出口条件移除，本文档为记录 |
 
 ---

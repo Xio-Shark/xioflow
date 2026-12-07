@@ -52,11 +52,22 @@ retain exclusive leases. An observed zombie may remain in `unreapedPids`
 after execution stops.
 
 The foreground reference path is `KernelMedium.exec` backed by
-`ProcessSupervisor.executeProcess`. Background launch and `stopOpId`
-also exist through the medium and need to meet the same admission, replay,
-and stop requirements before ABI replacement. The native holder provides a
-gated startup and `SIGINT` → `SIGTERM` → `SIGKILL` stop ladder on
-its own control channel. [Medium implementation](../src/kernel/medium-exec.ts),
+`ProcessSupervisor.executeProcess`. Background launch and `stopOpId` through
+`KernelMedium.exec` enforce the same canonical `opId` join/replay/conflict
+rules, `recoveryEvidence`/`configSnapshot` intent binding, `resourceBudget`
+(`observe`/`soft`/`hard`) admission and enforcement, UTF-8-safe Head+Tail
+truncation persistence, opaque-ID artifact ownership, activation-failure orphan
+prevention, serialized natural-exit tree settlement, and durable `indeterminate`
+recording on unconfirmed stops. Custom non-termination POSIX signals on
+`stopOpId` (such as `SIGHUP` and `SIGUSR1`) are delivered through
+`PlatformDriver.sendSignal` (with verified-identity fallback) rather than
+relying on optional raw process handles. Active Run rotation prevents an
+isolated `indeterminate` operation from blocking unrelated operations while
+retaining the affected leases until adjudication.
+The native holder provides a gated startup and `SIGINT` → `SIGTERM` → `SIGKILL`
+stop ladder on its own control channel. [Medium exec](../src/kernel/medium-exec.ts),
+[background lifecycle](../src/kernel/medium-exec-bg.ts),
+[background settlement](../src/kernel/medium-exec-settle.ts),
 [stop result](../src/driver/types.ts), [`xio-reaper/1`](../native/xio-reaper/PROTOCOL.md).
 
 ### `await_event`
@@ -71,10 +82,12 @@ intended process produced the response requires additional evidence.
 Serialize cancellation and completion so only one terminal wait outcome can
 win. On cancellation, release wait resources and leave process termination to
 `exec_tree`. The TypeScript `KernelMedium.await` supplies the five
-conditions and composes them with `any` and `all`. Its request has no
-cancellation binding. A native implementation must supply that behavior and
-take HTTP readiness facts from a User Space probe, keeping application wire
-formats outside the kernel. [Wait request and result](../src/kernel/syscalls.ts),
+conditions, evaluates `any` and `all` concurrently with pre-captured
+`file_change` baselines, and binds cancellation through `AbortSignal` (both
+in-process and remotely via Micro-Arbiter `cancel_await`). A native
+implementation must supply that behavior and take HTTP readiness facts from a
+User Space probe, keeping application wire formats outside the kernel.
+[Wait request and result](../src/kernel/syscalls.ts),
 [reference evaluator](../src/kernel/medium-await.ts).
 
 ### `workspace_fork`
@@ -147,12 +160,22 @@ redo source until the kernel can prove settlement or obtain adjudication.
 
 `WorkspaceTransactions` provides serialized optimistic concurrency control,
 optional observation replay, a revision recheck, and an isolated redo source
-recorded by `TX_COMMITTING`. The three-way merge, `DirtyWorkspace` trap,
-and retest loop are demonstrated by the separate writeback prototype. Its
-`runSupervisedShell` attempts tree termination and returns `stopResult`.
-The prototype's progression checks exit codes. Explicit stop confirmation is
-an ABI requirement. The report isolates cross-file write skew in S3 and a leaked
+recorded by `TX_COMMITTING`. `KernelMedium.vfs_tx({ isolated: true })`
+(default `mergeStrategy: 'cas'`) implements the full Kernel Space
+`workspace_commit_cas` loop in [`cas-writeback.ts`](../src/workspace/cas-writeback.ts)
+(with filesystem safety, 3-way merge, and evidence helpers in
+[`cas-fs.ts`](../src/workspace/cas-fs.ts), [`cas-merge.ts`](../src/workspace/cas-merge.ts),
+and [`cas-evidence.ts`](../src/workspace/cas-evidence.ts)):
+three-way merge of `B0`, fork writes, and `B_now`; staged `DirtyWorkspace`
+trapping; dual VFS/`atime` read-set and symlink dependency checks (failing
+closed on `unobserved`); symlink-safe mutation application and opaque `txId`
+path encoding across both `'cas'` and `'strict'` modes; companion `serviceCmd`
+supervision; bounded unlocked retesting; and explicit stop confirmation that
+blocks publication and retains the fork and lease as `indeterminate` on any
+unconfirmed branch, gate, or service stop. The separate
+writeback prototype and report isolate cross-file write skew in S3 and a leaked
 daemon producing a false retest pass in S7.
+[CAS writeback](../src/workspace/cas-writeback.ts),
 [Workspace transactions](../src/workspace/transactions.ts),
 [writeback protocol](../audit/writeback/README.md),
 [experiment report](../audit/writeback/REPORT.md),
@@ -214,10 +237,12 @@ session key is 32 random bytes encoded as lowercase hex.
 `xio/local-ipc/v1\0<capabilityId>\0<epoch>`, using the decoded session key
 and NUL separators. Resolve the capability and check its current epoch on every
 request. Fence stale owners at the durable store even when a transport has
-accepted their credentials. The current Micro-Arbiter publishes discovery data
-in the owner-only `arbiter.json` manifest (`xio-arbiter/1`). Its
-dispatch methods follow `OsMedium`. The native reaper's `fd 3` frames
-are a separate driver protocol.
+accepted their credentials. The current Micro-Arbiter publishes discovery data in the owner-only
+`arbiter.json` manifest (`xio-arbiter/1`). Its dispatch methods follow
+`OsMedium`, serialize concurrent `close()` calls, abort in-flight `await` RPCs
+on peer UDS socket disconnect, and verify client liveness against OS process
+start times (`readStartTime`) to prevent PID-reuse session pinning. The native
+reaper's `fd 3` frames are a separate driver protocol.
 [Local IPC](../src/ipc/local-socket.ts), [arbiter manifest](../src/arbiter/protocol.ts),
 [arbiter dispatch](../src/arbiter/server.ts), [reaper protocol](../native/xio-reaper/PROTOCOL.md).
 
@@ -228,7 +253,13 @@ terminal result with any permitted lease release. On restart, reconstruct
 retained leases before admitting mutations. Keep a partially applied commit
 and its redo source isolated. Report missing evidence explicitly because
 database durability alone cannot establish the outcome of a filesystem or
-process effect.
+process effect. Safe journal compaction ([`sqlite-compaction.ts`](../src/store/sqlite-compaction.ts))
+evicts settled historical operations and completed transaction groups atomically
+inside an epoch-fenced transaction while preserving active operations,
+unadjudicated `indeterminate` records/leases/artifacts, unsettled `TX_COMMITTING`
+barriers, live snapshots (and post-snapshot confinement evidence), and the
+configured `opId` replay retention window, followed by `PRAGMA wal_checkpoint(TRUNCATE)`
+and optional `VACUUM`.
 
 [`OperationRecovery.tla`](tla/OperationRecovery.tla) checks the gated process
 model under crashes for `GateBeforeEffect`, `AtMostOnce`,
