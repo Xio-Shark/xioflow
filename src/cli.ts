@@ -215,7 +215,18 @@ async function runPruneCommand(rest: string[]): Promise<void> {
     return;
   }
 
-  let res: { deletedArtifacts: number; deletedBlobs: number; deletedForks: number; freedBytes: number };
+  let res: {
+    deletedArtifacts: number;
+    deletedBlobs: number;
+    deletedForks: number;
+    freedBytes: number;
+    journalCompaction?: {
+      deletedOperations: number;
+      deletedJournalEvents: number;
+      walCheckpointed: boolean;
+      vacuumed: boolean;
+    };
+  };
   if (liveArbiter) {
     const medium = await connectWorkspace(workspace, {
       domainPath,
@@ -242,8 +253,12 @@ async function runPruneCommand(rest: string[]): Promise<void> {
   if (values.json) {
     process.stdout.write(`${JSON.stringify({ domainPath, maxAgeHours, ...res }, null, 2)}\n`);
   } else {
+    const jc = res.journalCompaction;
+    const compactSummary = jc
+      ? `, compacted ${jc.deletedOperations} ops / ${jc.deletedJournalEvents} events`
+      : '';
     process.stdout.write(
-      `pruned ${domainPath}: ${res.deletedArtifacts} artifacts, ${res.deletedBlobs} blobs, ${res.deletedForks} forks (${res.freedBytes} bytes freed)\n`,
+      `pruned ${domainPath}: ${res.deletedArtifacts} artifacts, ${res.deletedBlobs} blobs, ${res.deletedForks} forks${compactSummary} (${res.freedBytes} bytes freed)\n`,
     );
   }
 }

@@ -7,6 +7,12 @@ import { computeBytesRev, readDiskSnapshot, type SessionView } from './session-v
 import type { BlobDescriptor, BlobGrepMatch, BlobSyscallRequest, BlobSyscallResult } from './syscalls.js';
 
 const GREP_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', '.next', 'coverage', '.xiotask']);
+const DEFAULT_MAX_BLOB_INDEX_ENTRIES = 1024;
+
+export interface MediumBlobStoreOptions {
+  /** Maximum in-memory blob index entries (LRU cache; disk blobs remain resolvable; default 1024). */
+  maxIndexEntries?: number;
+}
 
 interface StoredBlobEntry {
   blobRef: string;
@@ -18,16 +24,41 @@ interface StoredBlobEntry {
 
 export class MediumBlobStore {
   public readonly directory: string;
+  private readonly maxIndexEntries: number;
   private readonly blobIndex = new Map<string, StoredBlobEntry>();
 
-  constructor(directory: string) {
+  constructor(directory: string, options?: MediumBlobStoreOptions) {
     this.directory = directory;
+    this.maxIndexEntries = Math.max(1, options?.maxIndexEntries ?? DEFAULT_MAX_BLOB_INDEX_ENTRIES);
+  }
+
+  public getIndexSize(): number {
+    return this.blobIndex.size;
+  }
+
+  private getIndexEntry(blobRef: string): StoredBlobEntry | undefined {
+    const existing = this.blobIndex.get(blobRef);
+    if (!existing) return undefined;
+    // Refresh LRU order
+    this.blobIndex.delete(blobRef);
+    this.blobIndex.set(blobRef, existing);
+    return existing;
+  }
+
+  private setIndexEntry(blobRef: string, entry: StoredBlobEntry): void {
+    this.blobIndex.delete(blobRef);
+    this.blobIndex.set(blobRef, entry);
+    while (this.blobIndex.size > this.maxIndexEntries) {
+      const oldest = this.blobIndex.keys().next().value;
+      if (oldest === undefined) break;
+      this.blobIndex.delete(oldest);
+    }
   }
 
   private registerBlobFromBuffer(buf: Buffer): StoredBlobEntry {
     const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
     const blobRef = `blob:${sha256.slice(0, 24)}`;
-    const existing = this.blobIndex.get(blobRef);
+    const existing = this.getIndexEntry(blobRef);
     if (existing && fs.existsSync(existing.filePath)) return existing;
     const filePath = path.join(this.directory, `${sha256.slice(0, 24)}.blob`);
     if (!fs.existsSync(filePath)) {
@@ -40,22 +71,43 @@ export class MediumBlobStore {
       totalBytes: buf.length,
       totalLines: countLinesInBuffer(buf),
     };
-    this.blobIndex.set(blobRef, entry);
+    this.setIndexEntry(blobRef, entry);
     return entry;
   }
 
   public registerBlobFromFile(filePath: string, knownSha256?: string): StoredBlobEntry {
-    const buf = fs.readFileSync(filePath);
-    const sha256 = knownSha256 || crypto.createHash('sha256').update(buf).digest('hex');
+    let totalBytes = 0;
+    let newlines = 0;
+    let lastByte = -1;
+    const hasher = knownSha256 ? null : crypto.createHash('sha256');
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      while (true) {
+        const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+        if (bytesRead <= 0) break;
+        const slice = bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead);
+        totalBytes += bytesRead;
+        lastByte = slice[bytesRead - 1]!;
+        if (hasher) hasher.update(slice);
+        for (let i = 0; i < bytesRead; i += 1) {
+          if (slice[i] === 0x0a) newlines += 1;
+        }
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    const sha256 = knownSha256 || hasher!.digest('hex');
     const blobRef = `blob:${sha256.slice(0, 24)}`;
+    const totalLines = totalBytes === 0 ? 0 : lastByte === 0x0a ? newlines : newlines + 1;
     const entry: StoredBlobEntry = {
       blobRef,
       filePath,
       sha256,
-      totalBytes: buf.length,
-      totalLines: countLinesInBuffer(buf),
+      totalBytes,
+      totalLines,
     };
-    this.blobIndex.set(blobRef, entry);
+    this.setIndexEntry(blobRef, entry);
     return entry;
   }
 
@@ -111,7 +163,7 @@ export class MediumBlobStore {
     }
 
     if (req.op === 'stat') {
-      const resolved = this.resolveBlobOrFileTarget(session, domainPath, req.target);
+      const resolved = this.resolveBlobOrFileTarget(session, domainPath, req.target, { includeContent: false });
       return {
         op: 'stat',
         target: resolved.label,
@@ -240,7 +292,7 @@ export class MediumBlobStore {
     session: SessionView,
     domainPath: string,
     target: string,
-    opts?: { recordSessionRead?: boolean; symbols?: string[]; startLine?: number; endLine?: number },
+    opts?: { includeContent?: boolean; recordSessionRead?: boolean; symbols?: string[]; startLine?: number; endLine?: number },
   ): {
     label: string;
     blobRef?: string;
@@ -250,44 +302,86 @@ export class MediumBlobStore {
     totalLines: number;
     text: string;
   } {
+    const includeContent = opts?.includeContent !== false;
     if (target.startsWith('blob:')) {
-      let entry = this.blobIndex.get(target);
+      const hexId = target.slice('blob:'.length);
+      if (!/^[a-f0-9]{16,64}$/u.test(hexId)) {
+        throw new Error(`Invalid blob reference "${target}"`);
+      }
+      let entry = this.getIndexEntry(target);
       if (!entry) {
-        const candidate = path.join(this.directory, `${target.slice('blob:'.length)}.blob`);
-        if (fs.existsSync(candidate)) {
+        const candidate = path.resolve(this.directory, `${hexId}.blob`);
+        if (isPathContained(this.directory, candidate) && fs.existsSync(candidate)) {
           entry = this.registerBlobFromFile(candidate);
         }
       }
       if (!entry || !fs.existsSync(entry.filePath)) {
         throw new Error(`Unknown blob reference "${target}"`);
       }
-      const buf = fs.readFileSync(entry.filePath);
       return {
         label: entry.blobRef,
         blobRef: entry.blobRef,
         sha256: entry.sha256,
         totalBytes: entry.totalBytes,
         totalLines: entry.totalLines,
-        text: buf.toString('utf8'),
+        text: includeContent ? fs.readFileSync(entry.filePath, 'utf8') : '',
       };
     }
 
     if (path.isAbsolute(target) && isPathContained(domainPath, path.resolve(target))) {
-      const entry = this.registerBlobFromFile(path.resolve(target));
-      const buf = fs.readFileSync(entry.filePath);
+      const resolvedTarget = path.resolve(target);
+      const realDomain = fs.realpathSync(domainPath);
+      const realTarget = fs.realpathSync(resolvedTarget);
+      if (!isPathContained(realDomain, realTarget)) {
+        throw new Error(`Path "${target}" escapes domain directory via symlink`);
+      }
+      const entry = this.registerBlobFromFile(realTarget);
       return {
         label: entry.blobRef,
         blobRef: entry.blobRef,
         sha256: entry.sha256,
         totalBytes: entry.totalBytes,
         totalLines: entry.totalLines,
-        text: buf.toString('utf8'),
+        text: includeContent ? fs.readFileSync(entry.filePath, 'utf8') : '',
       };
     }
 
     const { absPath, relPath } = session.resolveWorkspacePath(target);
     if (!fs.existsSync(absPath) || !fs.lstatSync(absPath).isFile()) {
       throw new Error(`Workspace file "${relPath}" does not exist`);
+    }
+    if (!includeContent && !opts?.recordSessionRead) {
+      let totalBytes = 0;
+      let newlines = 0;
+      let lastByte = -1;
+      const hasher = crypto.createHash('sha256');
+      const chunk = Buffer.allocUnsafe(64 * 1024);
+      const fd = fs.openSync(absPath, 'r');
+      try {
+        while (true) {
+          const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+          if (bytesRead <= 0) break;
+          const slice = bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead);
+          totalBytes += bytesRead;
+          lastByte = slice[bytesRead - 1]!;
+          hasher.update(slice);
+          for (let i = 0; i < bytesRead; i += 1) {
+            if (slice[i] === 0x0a) newlines += 1;
+          }
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      const sha256 = hasher.digest('hex');
+      const totalLines = totalBytes === 0 ? 0 : lastByte === 0x0a ? newlines : newlines + 1;
+      return {
+        label: relPath,
+        rev: sha256.slice(0, 16),
+        sha256,
+        totalBytes,
+        totalLines,
+        text: '',
+      };
     }
     const buf = fs.readFileSync(absPath);
     const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
@@ -305,11 +399,16 @@ export class MediumBlobStore {
       sha256,
       totalBytes: buf.length,
       totalLines: countLinesInBuffer(buf),
-      text: buf.toString('utf8'),
+      text: includeContent ? buf.toString('utf8') : '',
     };
   }
 
-  public prune(activeLogPaths: ReadonlySet<string>, maxAgeMs: number, now: number): { deletedBlobs: number; freedBytes: number } {
+  public prune(
+    activeLogPaths: ReadonlySet<string>,
+    maxAgeMs: number,
+    now: number,
+    deleteFile?: (fullPath: string) => boolean,
+  ): { deletedBlobs: number; freedBytes: number } {
     let deletedBlobs = 0;
     let freedBytes = 0;
 
@@ -321,7 +420,8 @@ export class MediumBlobStore {
         try {
           const st = fs.lstatSync(fullPath);
           if (maxAgeMs > 0 && now - st.mtimeMs < maxAgeMs) continue;
-          fs.rmSync(fullPath, { force: true });
+          const removed = deleteFile ? deleteFile(fullPath) : (fs.rmSync(fullPath, { force: true }), true);
+          if (!removed) continue;
           deletedBlobs += 1;
           freedBytes += st.size;
           for (const [ref, meta] of this.blobIndex.entries()) {
