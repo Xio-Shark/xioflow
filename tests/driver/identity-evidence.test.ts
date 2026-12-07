@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { NodePlatformDriver } from '../../src/driver/node-driver.js';
-import { readStartTime } from '../../src/driver/process-facts.js';
+import { getGroupMembers, readStartTime } from '../../src/driver/process-facts.js';
 import type { ManagedProcessHandle } from '../../src/driver/types.js';
 
 /**
@@ -160,5 +160,42 @@ describe.skipIf(process.platform === 'win32')('身份核验证据链 §4.1.1', (
     const exit = await handle.onRootExit!;
     expect(exit).toEqual({ exitCode: null, signal: 'SIGKILL' });
     expect(await handle.onExit).toEqual({ exitCode: null, signal: 'SIGKILL' });
+  });
+
+  it('[locale] readStartTime and getGroupMembers succeed under non-English LANG/LC_TIME locales', async () => {
+    const prevLang = process.env.LANG;
+    const prevLcTime = process.env.LC_TIME;
+    const prevLcAll = process.env.LC_ALL;
+    process.env.LANG = 'zh_CN.UTF-8';
+    process.env.LC_TIME = 'zh_CN.UTF-8';
+    delete process.env.LC_ALL;
+    const driver = new NodePlatformDriver();
+    const handle = await driver.spawn({
+      execPath: process.execPath,
+      args: ['-e', 'setTimeout(() => {}, 10000)'],
+      cwd: tempDir,
+      inheritEnv: false,
+    });
+    handle.releaseGate?.();
+    try {
+      const startMs = await readStartTime(handle.identity.pid);
+      expect(startMs).not.toBeNull();
+      expect(Number.isFinite(startMs)).toBe(true);
+
+      const members = await getGroupMembers(handle.identity.pgid ?? handle.identity.pid);
+      expect(members.length).toBeGreaterThanOrEqual(1);
+      const rootMember = members.find((m) => m.pid === handle.identity.pid);
+      expect(rootMember).toBeDefined();
+      expect(rootMember?.startTimeMs).not.toBeNull();
+      expect(Number.isFinite(rootMember?.startTimeMs)).toBe(true);
+    } finally {
+      await driver.terminate(handle.identity, 500).catch(() => {});
+      if (prevLang === undefined) delete process.env.LANG;
+      else process.env.LANG = prevLang;
+      if (prevLcTime === undefined) delete process.env.LC_TIME;
+      else process.env.LC_TIME = prevLcTime;
+      if (prevLcAll === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = prevLcAll;
+    }
   });
 });

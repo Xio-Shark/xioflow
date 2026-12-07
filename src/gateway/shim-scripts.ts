@@ -123,6 +123,7 @@ async function scanProcessTable() {
       const res = await execFileAsync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,lstart='], {
         encoding: 'utf8',
         maxBuffer: 16 * 1024 * 1024,
+        env: { ...process.env, LC_ALL: 'C' },
       });
       out = res.stdout || '';
     } catch {

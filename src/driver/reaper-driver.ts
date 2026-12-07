@@ -341,9 +341,10 @@ export class ReaperPlatformDriver implements PlatformDriver {
         helperPid: helper.pid,
         // root 未被 helper 回收前 pid 不会被复用，由 helper 代发信号
         kill: (signal: NodeJS.Signals | number = 'SIGTERM') => {
+          if (session.helperLost || session.rootExit || session.ctl.destroyed) return false;
           const signo = typeof signal === 'number' ? signal : os.constants.signals[signal];
-          this.send(session, `signal ${signo}`);
-          return true;
+          if (!Number.isInteger(signo) || signo <= 0) return false;
+          return this.send(session, `signal ${signo}`);
         },
       },
       releaseGate: () => sendGate('go'),
@@ -360,6 +361,20 @@ export class ReaperPlatformDriver implements PlatformDriver {
       return session.rootExit ? 'not_original_process' : 'is_original_process';
     }
     return this.facts.verifyIdentity(identity);
+  }
+
+  public async sendSignal(identity: ProcessIdentity, signal: NodeJS.Signals): Promise<boolean> {
+    if (this.terminalFact(identity)) return false;
+    const signo = os.constants.signals[signal];
+    if (!Number.isInteger(signo) || signo <= 0) return false;
+    const session = this.sessions.get(identity.pid);
+    if (session && !session.helperLost) {
+      if (!this.matchesSession(session, identity) || session.rootExit || session.ctl.destroyed) {
+        return false;
+      }
+      return this.send(session, `signal ${signo}`);
+    }
+    return this.facts.sendSignal(identity, signal);
   }
 
   public async terminate(identity: ProcessIdentity, graceMs: number = 2000): Promise<StopProcessResult> {
@@ -663,11 +678,14 @@ export class ReaperPlatformDriver implements PlatformDriver {
     });
   }
 
-  private send(session: ReaperSession, line: string): void {
-    if (session.ctl.destroyed) return;
+  private send(session: ReaperSession, line: string): boolean {
+    if (session.ctl.destroyed) return false;
     try {
       session.ctl.write(`${line}\n`);
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private writeStdin(helper: ChildProcess, isStream: boolean, payload: Buffer | undefined): void {

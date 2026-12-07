@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'node:child_process';
+import os from 'node:os';
 import {
   PlatformDriver,
   PlatformCapabilities,
@@ -280,7 +281,9 @@ export class NodePlatformDriver implements PlatformDriver {
         return 'not_original_process';
       }
       try {
-        if (await this.sampler.isZombie(identity.pid)) return 'not_original_process';
+        const fresh = await this.sampler.getSnapshot(0);
+        if (await this.sampler.isZombie(identity.pid, fresh)) return 'not_original_process';
+        if (!fresh.has(identity.pid) && !this.isPidAlive(identity.pid)) return 'not_original_process';
       } catch (error) {
         if (!(error instanceof ProcessObservationError)) throw error;
       }
@@ -288,6 +291,30 @@ export class NodePlatformDriver implements PlatformDriver {
     }
     // 同一来源（procfs 或 ps lstart）对同一进程的读数是确定的，按原值比对，不设宽限。
     return actualStartMs === recordedStartMs ? 'is_original_process' : 'not_original_process';
+  }
+
+  public async sendSignal(identity: ProcessIdentity, signal: NodeJS.Signals): Promise<boolean> {
+    const signo = os.constants.signals[signal];
+    if (!Number.isInteger(signo) || signo <= 0) return false;
+    const tracked = this.activeHandles.get(identity.pid);
+    if (tracked) {
+      if (
+        identity.startTimeMonotonic &&
+        Math.abs(tracked.startTime - identity.startTimeMonotonic) < 10000
+      ) {
+        return tracked.child.kill(signal);
+      }
+      return false;
+    }
+    const verification = await this.verifyIdentity(identity);
+    if (verification !== 'is_original_process') return false;
+    try {
+      process.kill(identity.pid, signal);
+      return true;
+    } catch (err: any) {
+      if (err?.code === 'ESRCH') return false;
+      throw err;
+    }
   }
 
   public async terminate(

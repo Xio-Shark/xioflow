@@ -4,6 +4,7 @@ import util from 'node:util';
 import { ProcessObservationError } from './observation.js';
 
 const execFileAsync = util.promisify(execFile);
+const POSIX_LOCALE_ENV = () => ({ ...process.env, LC_ALL: 'C' });
 
 /**
  * 进程事实采集模块 (process-facts.ts)
@@ -83,7 +84,9 @@ export async function readStartTime(pid: number): Promise<number | null> {
 
   if (platform === 'darwin') {
     try {
-      const { stdout } = await execFileAsync('ps', ['-o', 'lstart=', '-p', String(pid)]);
+      const { stdout } = await execFileAsync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+        env: POSIX_LOCALE_ENV(),
+      });
       const trimmed = stdout.trim();
       if (!trimmed) return null;
       const parsed = Date.parse(trimmed);
@@ -139,7 +142,9 @@ export async function getGroupMembers(pgid: number): Promise<GroupMemberFact[]> 
 
   if (platform === 'darwin') {
     try {
-      const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pid=,pgid=,lstart=']);
+      const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pid=,pgid=,lstart='], {
+        env: POSIX_LOCALE_ENV(),
+      });
       const lines = stdout.split('\n');
       for (const line of lines) {
         const trimmed = line.trim();

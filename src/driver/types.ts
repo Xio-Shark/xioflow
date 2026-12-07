@@ -139,6 +139,11 @@ export interface PlatformDriver {
   readonly secretResolution?: boolean;
   spawn(command: StructuredCommand, context?: SpawnContext): Promise<ManagedProcessHandle>;
   verifyIdentity(identity: ProcessIdentity): Promise<IdentityVerificationResult>;
+  /**
+   * Deliver a specific POSIX signal (e.g. SIGHUP, SIGUSR1) to an active managed root process
+   * only while its recorded identity still holds. Returns `false` if already exited or unverified.
+   */
+  sendSignal?(identity: ProcessIdentity, signal: NodeJS.Signals): Promise<boolean>;
   terminate(identity: ProcessIdentity, graceMs: number): Promise<StopProcessResult>;
   /**
    * 回收一个已经没有任何合法 owner 的进程组（崩溃恢复专用）。

@@ -31,7 +31,9 @@ const supervisor = new kernel.ProcessSupervisor(domain, driver);
 const effects = path.join(workDir, 'effects.log');
 const pidFile = path.join(workDir, 'op.pid');
 // The side effect happens once per real execution; the matrix counts it to prove at-most-once.
-const effect = `require('fs').appendFileSync(${JSON.stringify(effects)}, 'ran\\n'); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`;
+// Write pidFile atomically via rename so a SIGKILL between open() and write() never leaves a 0-byte op.pid.
+const pidTmp = `${pidFile}.tmp`;
+const effect = `const _fs=require('fs');_fs.appendFileSync(${JSON.stringify(effects)},'ran\\n');_fs.writeFileSync(${JSON.stringify(pidTmp)},String(process.pid));_fs.renameSync(${JSON.stringify(pidTmp)},${JSON.stringify(pidFile)});`;
 const body = scenario === 'cancel' ? `${effect} setInterval(() => {}, 1000);` : `${effect} setTimeout(() => {}, 300);`;
 
 const pending = supervisor.executeProcess({

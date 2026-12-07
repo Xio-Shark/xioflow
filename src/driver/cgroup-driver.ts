@@ -21,6 +21,7 @@ type LimitEvents = { memoryOomKills: number; pidsMaxHits: number };
 const HOST_LEAF = 'xioflow-host';
 const OPS_DIR = 'xioflow-ops';
 const LIMIT_CONTROLLERS = ['memory', 'pids'] as const;
+const MAX_RETIRED_ENTRIES = 256;
 
 /** 前提不满足（非 Linux、没有 cgroup v2、cgroup 未委派给宿主）：显式失败，从不静默退回别的驱动。 */
 export class CgroupUnavailableError extends Error {
@@ -129,6 +130,21 @@ export class CgroupPlatformDriver implements PlatformDriver {
     } catch {
       return 'cannot_determine';
     }
+  }
+
+  public async sendSignal(identity: ProcessIdentity, signal: NodeJS.Signals): Promise<boolean> {
+    if (identity.cgroupPath) {
+      const verified = await this.verifyIdentity(identity);
+      if (verified !== 'is_original_process') return false;
+      try {
+        process.kill(identity.pid, signal);
+        return true;
+      } catch (err: any) {
+        if (err?.code === 'ESRCH') return false;
+        throw err;
+      }
+    }
+    return this.inner.sendSignal(identity, signal);
   }
 
   /** SIGINT（grace）→ SIGTERM（1s）→ cgroup.kill，以 populated 0 为停止证据。 */
@@ -241,10 +257,22 @@ export class CgroupPlatformDriver implements PlatformDriver {
         pidsCount: Number(pids.trim()),
         cpuTimeMs: Math.round((cpu?.usage_usec ?? 0) / 1000),
       });
+      while (this.retiredMetrics.size > MAX_RETIRED_ENTRIES) {
+        const oldest = this.retiredMetrics.keys().next().value;
+        if (oldest === undefined) break;
+        this.retiredMetrics.delete(oldest);
+      }
     } catch {}
     if (this.limitedDirs.delete(dir)) {
       const events = await readLimitEventsFrom(dir).catch(() => null);
-      if (events) this.retiredLimitEvents.set(dir, events);
+      if (events) {
+        this.retiredLimitEvents.set(dir, events);
+        while (this.retiredLimitEvents.size > MAX_RETIRED_ENTRIES) {
+          const oldest = this.retiredLimitEvents.keys().next().value;
+          if (oldest === undefined) break;
+          this.retiredLimitEvents.delete(oldest);
+        }
+      }
     }
     for (let attempt = 0; ; attempt++) {
       try {

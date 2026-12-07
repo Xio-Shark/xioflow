@@ -58,7 +58,9 @@ export class ProcessSampler {
     this.readProcessTable =
       options.readProcessTable ??
       (async () => {
-        const { stdout } = await execFileAsync('ps', PROCESS_TABLE_ARGS);
+        const { stdout } = await execFileAsync('ps', PROCESS_TABLE_ARGS, {
+          env: { ...process.env, LC_ALL: 'C' },
+        });
         return stdout;
       });
   }
