@@ -416,17 +416,32 @@ export class ProcessSupervisor {
     // 若操作仍在等待队列中排队，立刻唤醒
     this.domain.cancelWait(opId);
 
+    let stopResult: StopProcessResult;
     if (active.phase === 'active' || active.phase === 'stopping') {
-      return this.handleStopPipeline(opId, 'user_cancelled', graceMs);
+      stopResult = await this.handleStopPipeline(opId, 'user_cancelled', graceMs);
+    } else {
+      // 操作仍在等资源、intent_registered 或 spawn 途中，返回已有的或新建的 stopPromise
+      if (!active.stopPromise) {
+        active.stopPromise = new Promise((resolve) => {
+          active.stopResolve = resolve;
+        });
+      }
+      stopResult = await active.stopPromise;
     }
 
-    // 操作仍在等资源、intent_registered 或 spawn 途中，返回已有的或新建的 stopPromise
-    if (!active.stopPromise) {
-      active.stopPromise = new Promise((resolve) => {
-        active.stopResolve = resolve;
-      });
+    // confirmed_stopped 返回前等待 superviseActive 完成单写者 finalizeOperation（结果落盘与租约释放），
+    // 消除 terminate 完成与租约释放之间的竞态窗口；若排空阶段暴露管道被逃逸后代持有导致 indeterminate，诚实降级为 cannot_determine。
+    if (stopResult.stopped === 'confirmed_stopped' && active.resultPromise) {
+      const finalResult = await active.resultPromise.catch(() => undefined);
+      if (finalResult?.kind === 'indeterminate') {
+        return {
+          ...stopResult,
+          stopped: 'cannot_determine',
+          errorDetails: finalResult.reason,
+        };
+      }
     }
-    return active.stopPromise;
+    return stopResult;
   }
 
   public async handleStopPipeline(

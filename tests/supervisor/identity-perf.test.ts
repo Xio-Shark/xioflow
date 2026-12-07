@@ -257,6 +257,40 @@ describe('内核 0.2.0 批次 4 (B4): 身份核验、性能卫生与契约收口
       await new Promise((r) => setTimeout(r, 100));
       const stopRes = await supervisor.cancelOperation('op-cancel-3state');
       expect(stopRes.stopped).toBe('confirmed_stopped');
+      expect(domain.isResourceLocked('res:cancel-3state')).toBe(false);
+      expect(domain.getStore().getOperation('op-cancel-3state')?.status).toBe('done');
+
+      const opResult = await handlePromise;
+      expect(opResult.status).toBe('cancelled');
+    });
+
+    it('5.1b [停止竞态回归] 慢速 verifyIdentity 下 cancelOperation 返回 confirmed_stopped 瞬间租约已释放且操作已终结', async () => {
+      const slowDriver: NodePlatformDriver = Object.create(driver);
+      const origVerify = driver.verifyIdentity.bind(driver);
+      slowDriver.verifyIdentity = async (identity) => {
+        await new Promise((r) => setTimeout(r, 150));
+        return origVerify(identity);
+      };
+
+      const slowSupervisor = new ProcessSupervisor(domain, slowDriver);
+      const handlePromise = slowSupervisor.executeProcess({
+        runId: 'run-b4',
+        opId: 'op-cancel-slow-verify',
+        name: 'sleep-op',
+        command: {
+          execPath: process.execPath,
+          args: ['-e', 'setInterval(() => {}, 1000)'],
+          cwd: tempDir,
+        },
+        requiredResources: ['res:cancel-slow-verify'],
+      });
+
+      await new Promise((r) => setTimeout(r, 100));
+      const stopRes = await slowSupervisor.cancelOperation('op-cancel-slow-verify', 1500);
+      expect(stopRes.stopped).toBe('confirmed_stopped');
+      // 关键断言：返回瞬间 finalizeOperation 必须已落盘并释放租约，不得存在异步窗口
+      expect(domain.isResourceLocked('res:cancel-slow-verify')).toBe(false);
+      expect(domain.getStore().getOperation('op-cancel-slow-verify')?.status).toBe('done');
 
       const opResult = await handlePromise;
       expect(opResult.status).toBe('cancelled');
