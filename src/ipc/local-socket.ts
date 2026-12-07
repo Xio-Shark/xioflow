@@ -21,6 +21,8 @@ export interface LocalIpcHandlerContext {
   capabilityId: string;
   epoch: number;
   nonce: string;
+  /** Aborts if the client IPC socket disconnects before a response is written. */
+  signal?: AbortSignal;
 }
 
 export type LocalIpcHandler = (
@@ -213,6 +215,7 @@ export class LocalIpcServer {
 
   private handleConnection(socket: net.Socket): void {
     this.connections.add(socket);
+    socket.setMaxListeners(0);
     socket.once('close', () => this.connections.delete(socket));
     socket.setEncoding('utf8');
     let buffer = '';
@@ -249,14 +252,26 @@ export class LocalIpcServer {
       this.writeResponse(socket, { id, error: { code: 'invalid_request', message: 'method is required' } });
       return;
     }
+    const abortController = new AbortController();
+    const onSocketClose = () => abortController.abort(new Error('IPC peer disconnected'));
+    if (socket.destroyed) {
+      abortController.abort(new Error('IPC peer disconnected'));
+    } else {
+      socket.once('close', onSocketClose);
+    }
     try {
       const context = await this.authenticate(request.auth);
-      const result = await this.options.handler(request.method, request.params, context);
+      const result = await this.options.handler(request.method, request.params, {
+        ...context,
+        signal: abortController.signal,
+      });
       this.writeResponse(socket, { id, result });
     } catch (error) {
       const code = error instanceof LocalIpcAuthError ? error.code : 'handler_error';
       const message = error instanceof Error ? error.message : String(error);
       this.writeResponse(socket, { id, error: { code, message } });
+    } finally {
+      socket.off('close', onSocketClose);
     }
   }
 

@@ -51,8 +51,10 @@ export class WorkspaceArbiterClient implements OsMedium {
   public readonly sessionId: string;
   public readonly manifest: ArbiterManifest;
   private readonly auth: LocalIpcAuth;
+  private readonly activeWaitIds = new Set<string>();
   private reqSeq = 0;
   private closed = false;
+  private closePromise?: Promise<void>;
 
   constructor(manifest: ArbiterManifest, sessionId: string) {
     this.workspaceRoot = manifest.workspaceRoot;
@@ -66,7 +68,7 @@ export class WorkspaceArbiterClient implements OsMedium {
   }
 
   private async rpc<T>(method: string, params: Record<string, unknown>, timeoutMs: number = 120_000): Promise<T> {
-    if (this.closed && method !== 'bye') {
+    if (this.closed && method !== 'bye' && method !== 'cancel_await') {
       throw new Error('WorkspaceArbiterClient is closed');
     }
     this.reqSeq += 1;
@@ -90,7 +92,7 @@ export class WorkspaceArbiterClient implements OsMedium {
   }
 
   public async registerHello(): Promise<void> {
-    await this.rpc('hello', { sessionId: this.sessionId }, 5000);
+    await this.rpc('hello', { sessionId: this.sessionId, pid: process.pid }, 5000);
   }
 
   public async exec(req: ExecSyscallRequest): Promise<ExecSyscallResult> {
@@ -99,12 +101,32 @@ export class WorkspaceArbiterClient implements OsMedium {
   }
 
   public async await(req: AwaitSyscallRequest): Promise<AwaitSyscallResult> {
-    const rpcTimeout = (req.timeoutMs ?? 15_000) + 10_000;
-    return this.rpc('await', { ...req, sessionId: req.sessionId ?? this.sessionId }, rpcTimeout);
+    const { signal, ...wireReq } = req;
+    if (signal?.aborted) {
+      return { status: 'cancelled', durationMs: 0, detail: 'Await cancelled', staleReads: [] };
+    }
+    const rpcTimeout = Math.min(2_147_483_647, (req.timeoutMs ?? 15_000) + 10_000);
+    const waitId = `${this.sessionId}-wait-${++this.reqSeq}`;
+    this.activeWaitIds.add(waitId);
+    const onAbort = () => {
+      void this.rpc('cancel_await', { waitId }, 2500).catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await this.rpc(
+        'await',
+        { ...wireReq, sessionId: req.sessionId ?? this.sessionId, waitId },
+        rpcTimeout,
+      );
+    } finally {
+      this.activeWaitIds.delete(waitId);
+      signal?.removeEventListener('abort', onAbort);
+    }
   }
 
   public async vfs_tx(req: VfsTxSyscallRequest): Promise<VfsTxSyscallResult> {
-    const rpcTimeout = (req.gateTimeoutMs ?? 60_000) * 2 + 15_000;
+    const attempts = Math.max(1, Math.min(10, req.maxCasAttempts ?? 4));
+    const rpcTimeout = Math.min(2_147_483_647, (req.gateTimeoutMs ?? 60_000) * (attempts + 2) + 15_000);
     return this.rpc('vfs_tx', { ...req, sessionId: req.sessionId ?? this.sessionId }, rpcTimeout);
   }
 
@@ -129,10 +151,20 @@ export class WorkspaceArbiterClient implements OsMedium {
     this.closed = true;
   }
 
-  public async close(): Promise<void> {
-    if (this.closed) return;
+  public close(): Promise<void> {
+    if (this.closePromise) return this.closePromise;
     this.closed = true;
-    await this.rpc('bye', { sessionId: this.sessionId }, 3000).catch(() => {});
+    this.closePromise = (async () => {
+      const cancels = [...this.activeWaitIds].map((waitId) =>
+        this.rpc('cancel_await', { waitId }, 1500).catch(() => {}),
+      );
+      this.activeWaitIds.clear();
+      if (cancels.length > 0) {
+        await Promise.all(cancels);
+      }
+      await this.rpc('bye', { sessionId: this.sessionId }, 3000).catch(() => {});
+    })();
+    return this.closePromise;
   }
 }
 
@@ -161,8 +193,17 @@ function spawnDetachedArbiter(options: {
   const siblingJs = path.join(here, 'daemon-entry.js');
   const distJs = path.resolve(here, '../../dist/arbiter/daemon-entry.js');
   const tsEntry = path.join(here, 'daemon-entry.ts');
-  const serverTs = path.join(here, 'server.ts');
-  const mediumTs = path.resolve(here, '../kernel/medium.ts');
+
+  const latestMtimeInDir = (dir: string): number => {
+    if (!fs.existsSync(dir)) return 0;
+    let max = 0;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
+      const mt = fs.statSync(path.join(dir, entry.name)).mtimeMs;
+      if (mt > max) max = mt;
+    }
+    return max;
+  };
 
   let entryPath: string;
   let useJs = false;
@@ -172,9 +213,9 @@ function spawnDetachedArbiter(options: {
   } else if (fs.existsSync(distJs)) {
     const distMtime = fs.statSync(distJs).mtimeMs;
     const latestSrcMtime = Math.max(
-      fs.existsSync(tsEntry) ? fs.statSync(tsEntry).mtimeMs : 0,
-      fs.existsSync(serverTs) ? fs.statSync(serverTs).mtimeMs : 0,
-      fs.existsSync(mediumTs) ? fs.statSync(mediumTs).mtimeMs : 0,
+      latestMtimeInDir(here),
+      latestMtimeInDir(path.resolve(here, '../kernel')),
+      latestMtimeInDir(path.resolve(here, '../workspace')),
     );
     if (distMtime >= latestSrcMtime) {
       entryPath = distJs;
