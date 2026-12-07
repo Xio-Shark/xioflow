@@ -1,5 +1,12 @@
 import type { StopProcessResult } from '../driver/types.js';
-import type { AdjudicationRecord, ReadEvidence } from '../types.js';
+import type {
+  AdjudicationRecord,
+  JournalCompactionResult,
+  ReadEvidence,
+  ResourceBudget,
+  RollbackOperationResult,
+  TerminationReason,
+} from '../types.js';
 import type { MutationValidationFailure, StaleReadNotice } from './session-view.js';
 
 export type SyscallName = 'exec' | 'await' | 'vfs_tx' | 'blob' | 'observe' | 'adjudicate';
@@ -58,8 +65,12 @@ export interface ExecSyscallRequest {
   signal?: NodeJS.Signals;
   /** Enable kernel write confinement (sandbox-exec on macOS, Landlock/bubblewrap/srt on Linux). */
   confinement?: boolean | { writableRoots?: string[] };
+  /** Optional exclusive domain resource leases (retained on `indeterminate` until adjudicated). */
+  requiredResources?: string[];
+  /** Optional process resource budget (`observe`, `soft`, or driver-supported `hard` enforcement). */
+  resourceBudget?: ResourceBudget;
   /** Record content read evidence (VFS syscall trace on Linux, atime fallback elsewhere). */
-  trackReads?: boolean;
+  trackReads?: boolean | { roots?: string[]; mode?: 'auto' | 'vfs' | 'atime' };
   /** Max inline characters/bytes per stream before spilling full stream to a paged `blobRef` (default 16KB). */
   inlineMaxBytes?: number;
 }
@@ -79,9 +90,18 @@ export interface ExecSyscallResult {
   stderrTruncated?: boolean;
   stdoutBlob?: BlobDescriptor;
   stderrBlob?: BlobDescriptor;
+  stdoutSpillError?: string;
+  stderrSpillError?: string;
+  peakMemoryBytes?: number;
+  cpuTimeMs?: number;
+  resourceSamplingError?: string;
   durationMs: number;
   replayed?: boolean;
   treeSettlement?: 'empty' | 'reaped' | 'unverified';
+  unreapedPids?: number[];
+  terminationReason?: TerminationReason;
+  reason?: string;
+  recoveryGuidance?: string;
   stopResult?: StopProcessResult;
   waitOutcome?: AwaitSyscallResult;
   readEvidence?: ReadEvidence;
@@ -93,10 +113,12 @@ export interface AwaitSyscallRequest {
   condition: AwaitCondition;
   timeoutMs?: number;
   pollIntervalMs?: number;
+  /** Optional cancellation signal. Aborting releases wait resources without terminating any watched process. */
+  signal?: AbortSignal;
 }
 
 export interface AwaitSyscallResult {
-  status: 'satisfied' | 'timeout' | 'process_exited_early';
+  status: 'satisfied' | 'timeout' | 'process_exited_early' | 'cancelled';
   satisfiedCondition?: AwaitCondition['kind'];
   durationMs: number;
   detail?: string;
@@ -147,21 +169,47 @@ export interface VfsTxSyscallRequest {
   isolated?: boolean;
   /** Command to run inside the isolated `git-shadow` branch before running `gateCmd` and committing. */
   branchCmd?: string;
+  /** Optional companion service launched inside the isolated fork before `gateCmd` and confirmed-stopped after every attempt and retest. */
+  serviceCmd?: string;
   /** Verification gate command (e.g. `pnpm typecheck && vitest run ...`). Non-zero exit automatically rolls back all changes! */
   gateCmd?: string;
   gateTimeoutMs?: number;
   /** When `false` in `isolated` mode, evaluates mutations + `branchCmd` + `gateCmd` and returns the diff without merging into the main workspace. */
   commit?: boolean;
+  /**
+   * Conflict resolution strategy for isolated transactions:
+   * - `'cas'` (default): 3-way merge + `DirtyWorkspace` trap + dual read-set coherence + bounded isolated retest loop (`workspace_commit_cas`).
+   * - `'strict'`: direct `WorkspaceTransactions` OCC without 3-way merge or retest.
+   */
+  mergeStrategy?: 'cas' | 'strict';
+  /** Maximum CAS lock/retest attempts in `'cas'` mode (default 4, bounded to 1..10). */
+  maxCasAttempts?: number;
+  /** Read-tracking mode for `'cas'` mode (default `'auto'`: VFS -> atime -> fail-closed `unobserved`). */
+  readTracking?: 'auto' | 'vfs' | 'atime' | 'off';
+  /** Optional write confinement for `branchCmd`, `serviceCmd`, and `gateCmd`. */
+  confinement?: boolean | { writableRoots?: string[] };
 }
 
 export interface VfsTxSyscallResult {
   txId: string;
-  status: 'committed' | 'rolled_back' | 'conflict' | 'dry_run';
+  status: 'committed' | 'rolled_back' | 'conflict' | 'dry_run' | 'indeterminate';
   changedFiles: string[];
   revisions: Record<string, string>;
   conflicts?: Array<
     | MutationValidationFailure
-    | { path: string; kind: 'write_write' | 'read_write' | 'external_write'; otherTxId?: string }
+    | {
+        path: string;
+        kind:
+          | 'write_write'
+          | 'read_write'
+          | 'external_write'
+          | 'merge_conflict'
+          | 'dirty_workspace'
+          | 'delete_or_concurrent_add_conflict'
+          | 'cas_retry_exhausted';
+        otherTxId?: string;
+        conflictText?: string;
+      }
   >;
   branchResult?: {
     exitCode: number | null;
@@ -170,6 +218,12 @@ export interface VfsTxSyscallResult {
     stdoutBlob?: BlobDescriptor;
     stderrBlob?: BlobDescriptor;
   };
+  serviceResult?: {
+    opId: string;
+    status: ExecSyscallResult['status'];
+    stopResult?: StopProcessResult;
+    stderr?: string;
+  };
   gateResult?: {
     exitCode: number | null;
     stdout: string;
@@ -177,6 +231,11 @@ export interface VfsTxSyscallResult {
     stdoutBlob?: BlobDescriptor;
     stderrBlob?: BlobDescriptor;
   };
+  indeterminateOpId?: string;
+  readTrackingMode?: 'vfs' | 'atime' | 'unobserved';
+  casAttempts?: number;
+  retests?: number;
+  rollbackCoverage?: RollbackOperationResult['coverage'];
   errorMessage?: string;
   durationMs: number;
   staleReads: StaleReadNotice[];
@@ -274,6 +333,12 @@ export interface ObserveSyscallResult {
     reason: string;
     recoveryGuidance: string;
   }>;
+  pendingTransactions?: Array<{
+    txId: string;
+    status: 'committing';
+    root: string;
+    sourceRoot: string;
+  }>;
   sessionStats: {
     sessionId: string;
     trackedFiles: number;
@@ -294,9 +359,49 @@ export interface AdjudicateSyscallResult {
   adjudication: AdjudicationRecord;
 }
 
-export interface KernelPruneOptions {
-  /** Minimum age in milliseconds before unreferenced blobs and orphaned forks are deleted (default 24h; 0 deletes all non-active items). */
+export interface KernelCompactionPolicy {
+  /** Enable automatic safe journal compaction after every `triggerEveryOps` operations (default `true`). */
+  auto?: boolean;
+  /** Number of completed operations between automatic compaction checks (default `250`). */
+  triggerEveryOps?: number;
+  /** Minimum most-recent settled operations always retained for `opId` replay (default `256`). */
+  minRetainedOperations?: number;
+  /** Hard ceiling on retained settled operations (default `2000`). */
+  maxRetainedOperations?: number;
+  /** Maximum age in ms before settled ops/artifacts/blobs are eligible for compaction (default 24h). */
   maxAgeMs?: number;
+  /** Maximum retained terminal non-operation journal events (default `1000`). */
+  maxRetainedNonOpEvents?: number;
+  /** WAL size threshold in bytes triggering `PRAGMA wal_checkpoint(TRUNCATE)` (default 4 MiB). */
+  walCheckpointBytes?: number;
+  /** Run SQLite VACUUM during compaction (`'auto' | true | false`, default `'auto'`). */
+  vacuum?: boolean | 'auto';
+}
+
+export interface KernelMemoryBounds {
+  /** Maximum cached `SessionView` instances kept in `KernelMedium` (LRU; default `256`). */
+  maxRetainedSessions?: number;
+  /** Maximum tracked file records per `SessionView` (LRU; default `512`). */
+  maxTrackedFilesPerSession?: number;
+  /** Maximum cached UTF-8 excerpt bytes per `SessionView` (default 8 MiB). */
+  maxExcerptBytesPerSession?: number;
+  /** Maximum in-memory entries in `MediumBlobStore` index (LRU; default `1024`). */
+  maxBlobIndexEntries?: number;
+  /** Maximum exited background process handles retained in memory (default `64`). */
+  maxExitedBackgroundProcs?: number;
+}
+
+export interface KernelPruneOptions {
+  /** Minimum age in milliseconds before unreferenced blobs, orphaned forks, and settled ops are pruned (default 24h; 0 deletes all non-active eligible items). */
+  maxAgeMs?: number;
+  /** Also run safe SQLite journal & historical operation compaction + WAL checkpoint (default `true`). */
+  compactJournal?: boolean;
+  /** Minimum most-recent settled operations preserved for `opId` replay during compaction (default `256`). */
+  minRetainedOperations?: number;
+  /** Hard ceiling on retained settled operations during compaction (default `2000`). */
+  maxRetainedOperations?: number;
+  /** Run SQLite VACUUM (`true | false | 'auto'`, default `'auto'`). */
+  vacuum?: boolean | 'auto';
 }
 
 export interface KernelPruneResult {
@@ -304,6 +409,7 @@ export interface KernelPruneResult {
   deletedBlobs: number;
   deletedForks: number;
   freedBytes: number;
+  journalCompaction?: JournalCompactionResult;
 }
 
 /**

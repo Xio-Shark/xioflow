@@ -6,6 +6,15 @@ import { computeSymbolSliceCutoffHash } from '../workspace/observation-replay.js
 
 const MAX_EXCERPT_BYTES = 64 * 1024;
 const DEFAULT_DIFF_MAX_LINES = 24;
+const DEFAULT_MAX_TRACKED_FILES = 512;
+const DEFAULT_MAX_TOTAL_EXCERPT_BYTES = 8 * 1024 * 1024;
+
+export interface SessionViewOptions {
+  /** Maximum tracked file records retained in memory (LRU eviction; default 512). */
+  maxTrackedFiles?: number;
+  /** Maximum total UTF-8 excerpt bytes retained across tracked records (default 8 MiB). */
+  maxTotalExcerptBytes?: number;
+}
 
 export interface FileReadRecord {
   /** Workspace-relative POSIX path (`src/foo.ts`). */
@@ -126,19 +135,97 @@ export function buildCompactDiff(
 export class SessionView {
   public readonly sessionId: string;
   public readonly workspaceRoot: string;
+  private readonly maxTrackedFiles: number;
+  private readonly maxTotalExcerptBytes: number;
   private readonly records = new Map<string, FileReadRecord>();
+  private readonly excerptBytes = new Map<string, number>();
+  private totalExcerptBytes = 0;
   private earlyCutoffCount = 0;
 
-  constructor(workspaceRoot: string, sessionId: string = 'default') {
+  constructor(workspaceRoot: string, sessionId: string = 'default', options?: SessionViewOptions) {
     this.workspaceRoot = fs.realpathSync(workspaceRoot);
     this.sessionId = sessionId;
+    this.maxTrackedFiles = Math.max(1, options?.maxTrackedFiles ?? DEFAULT_MAX_TRACKED_FILES);
+    this.maxTotalExcerptBytes = Math.max(0, options?.maxTotalExcerptBytes ?? DEFAULT_MAX_TOTAL_EXCERPT_BYTES);
   }
 
-  public getStats(): { trackedFiles: number; earlyCutoffHits: number } {
+  public getStats(): { trackedFiles: number; earlyCutoffHits: number; totalExcerptBytes: number } {
     return {
       trackedFiles: this.records.size,
       earlyCutoffHits: this.earlyCutoffCount,
+      totalExcerptBytes: this.totalExcerptBytes,
     };
+  }
+
+  private setRecord(relPath: string, record: FileReadRecord): void {
+    const prevBytes = this.excerptBytes.get(relPath) ?? 0;
+    this.totalExcerptBytes = Math.max(0, this.totalExcerptBytes - prevBytes);
+    this.records.delete(relPath);
+    this.excerptBytes.delete(relPath);
+
+    let nextBytes = record.excerpt !== undefined ? Buffer.byteLength(record.excerpt, 'utf8') : 0;
+    if (nextBytes > this.maxTotalExcerptBytes) {
+      record.excerpt = undefined;
+      nextBytes = 0;
+    }
+    this.records.set(relPath, record);
+    if (nextBytes > 0) {
+      this.excerptBytes.set(relPath, nextBytes);
+      this.totalExcerptBytes += nextBytes;
+    }
+
+    // LRU evict oldest tracked files when exceeding record ceiling.
+    while (this.records.size > this.maxTrackedFiles) {
+      const oldestKey = this.records.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldBytes = this.excerptBytes.get(oldestKey) ?? 0;
+      this.totalExcerptBytes = Math.max(0, this.totalExcerptBytes - oldBytes);
+      this.records.delete(oldestKey);
+      this.excerptBytes.delete(oldestKey);
+    }
+
+    // Trim oldest cached excerpts (preserving rev/cutoffHash) when exceeding byte ceiling.
+    if (this.totalExcerptBytes > this.maxTotalExcerptBytes) {
+      for (const [key, rec] of this.records.entries()) {
+        if (this.totalExcerptBytes <= this.maxTotalExcerptBytes) break;
+        if (key === relPath) continue;
+        const bytes = this.excerptBytes.get(key) ?? 0;
+        if (bytes > 0) {
+          rec.excerpt = undefined;
+          this.excerptBytes.delete(key);
+          this.totalExcerptBytes = Math.max(0, this.totalExcerptBytes - bytes);
+        }
+      }
+    }
+  }
+
+  private updateRecordExcerpt(relPath: string, record: FileReadRecord, nextExcerpt: string | undefined): void {
+    const prevBytes = this.excerptBytes.get(relPath) ?? 0;
+    this.totalExcerptBytes = Math.max(0, this.totalExcerptBytes - prevBytes);
+    this.excerptBytes.delete(relPath);
+    let nextBytes = nextExcerpt !== undefined ? Buffer.byteLength(nextExcerpt, 'utf8') : 0;
+    if (nextBytes > this.maxTotalExcerptBytes) {
+      record.excerpt = undefined;
+      nextBytes = 0;
+    } else {
+      record.excerpt = nextExcerpt;
+    }
+    if (nextBytes > 0) {
+      this.excerptBytes.set(relPath, nextBytes);
+      this.totalExcerptBytes += nextBytes;
+    }
+    if (this.totalExcerptBytes > this.maxTotalExcerptBytes) {
+      for (const [key, rec] of this.records.entries()) {
+        if (this.totalExcerptBytes <= this.maxTotalExcerptBytes) break;
+        if (key === relPath) continue;
+        const bytes = this.excerptBytes.get(key) ?? 0;
+        if (bytes > 0) {
+          rec.excerpt = undefined;
+          this.excerptBytes.delete(key);
+          this.totalExcerptBytes = Math.max(0, this.totalExcerptBytes - bytes);
+        }
+      }
+    }
   }
 
   public resolveWorkspacePath(targetPath: string): { absPath: string; relPath: string } {
@@ -148,14 +235,39 @@ export class SessionView {
     if (!isPathContained(this.workspaceRoot, lexical)) {
       throw new Error(`Path "${targetPath}" escapes workspace root "${this.workspaceRoot}"`);
     }
-    // Verify existing ancestor realpath does not escape via symlink
+    // Verify deepest existing lexical ancestor (including dangling symlinks) does not escape workspaceRoot.
+    const safeLstat = (p: string): fs.Stats | undefined => {
+      try {
+        return fs.lstatSync(p);
+      } catch (err: any) {
+        if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return undefined;
+        throw err;
+      }
+    };
     let probe = lexical;
-    while (!fs.existsSync(probe)) {
+    let probeStat = safeLstat(probe);
+    while (!probeStat) {
       const parent = path.dirname(probe);
       if (parent === probe) break;
       probe = parent;
+      probeStat = safeLstat(probe);
     }
-    if (fs.existsSync(probe)) {
+    if (probeStat) {
+      if (probeStat.isSymbolicLink() && !fs.existsSync(probe)) {
+        const parentReal = fs.realpathSync(path.dirname(probe));
+        const linkTarget = fs.readlinkSync(probe);
+        const resolvedTarget = path.resolve(parentReal, linkTarget);
+        if (!isPathContained(this.workspaceRoot, resolvedTarget)) {
+          throw new Error(`Path "${targetPath}" escapes workspace root "${this.workspaceRoot}" via symlink`);
+        }
+        const suffix = path.relative(probe, lexical);
+        const resolvedAbs = suffix ? path.join(resolvedTarget, suffix) : resolvedTarget;
+        if (!isPathContained(this.workspaceRoot, resolvedAbs)) {
+          throw new Error(`Path "${targetPath}" escapes workspace root "${this.workspaceRoot}" via symlink`);
+        }
+        const relPath = path.relative(this.workspaceRoot, resolvedAbs).split(path.sep).join('/');
+        return { absPath: resolvedAbs, relPath };
+      }
       const realProbe = fs.realpathSync(probe);
       if (!isPathContained(this.workspaceRoot, realProbe)) {
         throw new Error(`Path "${targetPath}" escapes workspace root "${this.workspaceRoot}" via symlink`);
@@ -209,7 +321,7 @@ export class SessionView {
       notifiedRev: undefined,
       observedAt: new Date().toISOString(),
     };
-    this.records.set(relPath, record);
+    this.setRecord(relPath, record);
     return record;
   }
 
@@ -237,7 +349,7 @@ export class SessionView {
       notifiedRev: undefined,
       observedAt: new Date().toISOString(),
     };
-    this.records.set(relPath, record);
+    this.setRecord(relPath, record);
     return record;
   }
 
@@ -287,10 +399,13 @@ export class SessionView {
         const currentCutoff = computeSymbolSliceCutoffHash(snap.text, record.symbols);
         if (currentCutoff === record.cutoffHash) {
           record.rev = snap.rev;
-          record.excerpt =
+          this.updateRecordExcerpt(
+            record.path,
+            record,
             Buffer.byteLength(snap.text, 'utf8') <= MAX_EXCERPT_BYTES
               ? snap.text
-              : snap.text.slice(0, MAX_EXCERPT_BYTES);
+              : snap.text.slice(0, MAX_EXCERPT_BYTES),
+          );
           record.notifiedRev = undefined;
           this.earlyCutoffCount++;
           continue;
@@ -353,10 +468,13 @@ export class SessionView {
       computeSymbolSliceCutoffHash(snap.text, record.symbols) === record.cutoffHash
     ) {
       record.rev = snap.rev;
-      record.excerpt =
+      this.updateRecordExcerpt(
+        record.path,
+        record,
         Buffer.byteLength(snap.text, 'utf8') <= MAX_EXCERPT_BYTES
           ? snap.text
-          : snap.text.slice(0, MAX_EXCERPT_BYTES);
+          : snap.text.slice(0, MAX_EXCERPT_BYTES),
+      );
       this.earlyCutoffCount++;
       return null;
     }

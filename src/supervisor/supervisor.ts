@@ -182,8 +182,12 @@ export class ProcessSupervisor {
     return this.workspaceTransactions().commit(txId, options);
   }
 
-  public async abortWorkspaceTransaction(txId: string, reason?: string): Promise<void> {
-    return this.workspaceTransactions().abort(txId, reason);
+  public async abortWorkspaceTransaction(
+    txId: string,
+    reason?: string,
+    options?: { preserveFork?: boolean },
+  ): Promise<void> {
+    return this.workspaceTransactions().abort(txId, reason, options);
   }
 
   private workspaceTransactions(): WorkspaceTransactions {

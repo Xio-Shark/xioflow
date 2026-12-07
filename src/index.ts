@@ -37,6 +37,7 @@ export type * from './kernel/syscalls.js';
 export type {
   FileReadRecord,
   MutationValidationFailure,
+  SessionViewOptions,
   StaleReadNotice,
 } from './kernel/session-view.js';
 export type { KernelMediumOptions } from './kernel/medium.js';

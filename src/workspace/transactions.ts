@@ -247,14 +247,28 @@ export class WorkspaceTransactions {
     return run;
   }
 
-  public abort(txId: string, reason = 'aborted by host'): Promise<void> {
-    return this.serialize(() => this.abortSerialized(txId, reason));
+  public abort(txId: string, reason = 'aborted by host', options?: { preserveFork?: boolean }): Promise<void> {
+    return this.serialize(() => this.abortSerialized(txId, reason, options));
   }
 
-  private async abortSerialized(txId: string, reason: string): Promise<void> {
+  private async abortSerialized(
+    txId: string,
+    reason: string,
+    options?: { preserveFork?: boolean },
+  ): Promise<void> {
     const tx = await this.require(txId);
     if (tx.status === 'committing') {
       throw new Error(`Workspace transaction "${txId}" is committing; call commit() again to finish applying it`);
+    }
+    if (options?.preserveFork) {
+      // Used when a supervised branch/gate operation entered `indeterminate` and still holds
+      // `workspace:write:<forkRoot>`: close TX_BEGUN so the transaction can never be committed
+      // or deadlock journal compaction after adjudication, while keeping the fork directory
+      // and exclusive lease intact for inspection.
+      await this.discardReplayFork(tx);
+      this.record(tx.runId, 'TX_ABORTED', { txId, reason, forkPreserved: true });
+      this.open.delete(txId);
+      return;
     }
     const owner = `${txId}:abort`;
     this.host.assertOperationIdAvailable(owner);
@@ -390,7 +404,9 @@ export class WorkspaceTransactions {
         }
       }
     }
-    await this.host.dematerialize(tx.forkPath);
+    if (fs.existsSync(tx.forkPath)) {
+      await this.host.dematerialize(tx.forkPath);
+    }
     if (plan.replay) {
       await this.host.dematerialize(plan.replay.forkPath);
       await this.host.pruneSnapshot(plan.replay.snapshotId, tx.runId);
@@ -629,12 +645,22 @@ export class WorkspaceTransactions {
       }
       assertNoSymlinkedParent(tx.root, dst);
       if (entry.status === 'D') {
-        fs.rmSync(dst, { force: true });
+        const existing = fs.lstatSync(dst, { throwIfNoEntry: false });
+        if (existing?.isDirectory()) {
+          fs.rmdirSync(dst);
+        } else {
+          fs.rmSync(dst, { force: true });
+        }
         continue;
       }
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       const st = fs.lstatSync(src);
-      fs.rmSync(dst, { force: true });
+      const existingDst = fs.lstatSync(dst, { throwIfNoEntry: false });
+      if (existingDst?.isDirectory()) {
+        fs.rmdirSync(dst);
+      } else {
+        fs.rmSync(dst, { force: true });
+      }
       if (st.isSymbolicLink()) {
         fs.symlinkSync(fs.readlinkSync(src), dst);
       } else {
@@ -670,14 +696,19 @@ export class WorkspaceTransactions {
     const closed = events.find((e) => e.type === 'TX_COMMITTED' || e.type === 'TX_ABORTED');
     if (closed) throw new Error(`Workspace transaction "${txId}" is already closed (${closed.type})`);
     const p = begun.payload as Record<string, string>;
-    if (!fs.existsSync(p.forkRoot)) {
-      throw new Error(`Workspace transaction "${txId}" cannot resume: its fork ${p.forkRoot} is gone`);
-    }
-    const status = events.some((e) => e.type === 'TX_COMMITTING')
+    const committingEvent = events.find((e) => e.type === 'TX_COMMITTING');
+    const status = committingEvent
       ? 'committing'
       : events.some((e) => e.type === 'TX_CONFLICTED')
         ? 'conflicted'
         : 'open';
+    const requiredSource =
+      status === 'committing' && typeof committingEvent?.payload?.sourceRoot === 'string'
+        ? committingEvent.payload.sourceRoot
+        : p.forkRoot;
+    if (!fs.existsSync(requiredSource)) {
+      throw new Error(`Workspace transaction "${txId}" cannot resume: its fork ${requiredSource} is gone`);
+    }
     const tx: OpenTransaction = {
       txId,
       runId: begun.runId ?? '',
@@ -732,11 +763,17 @@ function intersect(
   return conflicts;
 }
 
-/** 目标路径上的每一级父目录都必须是真实目录：主工作区里的符号链接不能把写入带出事务根。 */
+/** 目标路径上的每一级父目录都必须是真实目录：主工作区里的符号链接（含悬空链接）不能把写入带出事务根。 */
 function assertNoSymlinkedParent(root: string, target: string): void {
   let dir = path.dirname(target);
   while (dir !== root && isPathContained(root, dir)) {
-    if (fs.existsSync(dir) && fs.lstatSync(dir).isSymbolicLink()) {
+    let st: fs.Stats | undefined;
+    try {
+      st = fs.lstatSync(dir);
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err;
+    }
+    if (st?.isSymbolicLink()) {
       throw new Error(`Refusing to apply into ${target}: ${dir} is a symbolic link`);
     }
     dir = path.dirname(dir);
