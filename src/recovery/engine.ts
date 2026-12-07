@@ -1,3 +1,13 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  artifactIdentity,
+  assertArtifactDirectory,
+  recordArtifactDeleted,
+  recordArtifactFinalized,
+  recordArtifactUnknown,
+} from '../artifacts.js';
 import { ExecutionDomain } from '../domain.js';
 import { PlatformDriver } from '../driver/types.js';
 import {
@@ -134,6 +144,7 @@ export class RecoveryEngine {
             durationMs: 0,
             completedAt: new Date().toISOString(),
           };
+          settleUnfinalizedArtifacts(this.domain, op.id);
           store.recordOperationResult(op.id, restoredResult, true);
           releaseOpAndServiceResources(op);
           report.recoveredOperations.push({
@@ -168,6 +179,7 @@ export class RecoveryEngine {
           durationMs: 0,
           completedAt: new Date().toISOString(),
         };
+        settleUnfinalizedArtifacts(this.domain, op.id);
         store.recordOperationResult(op.id, failResult, true);
         releaseOpAndServiceResources(op);
         report.recoveredOperations.push({
@@ -208,6 +220,7 @@ export class RecoveryEngine {
           durationMs: 0,
           completedAt: new Date().toISOString(),
         };
+        settleUnfinalizedArtifacts(this.domain, op.id);
         store.recordOperationResult(op.id, failResult, true);
         releaseOpAndServiceResources(op);
         recordServiceStoppedIfNeeded(op, 'cleaned_unspawned');
@@ -246,6 +259,7 @@ export class RecoveryEngine {
               durationMs: calcDurationMs(),
               completedAt: new Date().toISOString(),
             };
+            settleUnfinalizedArtifacts(this.domain, op.id);
             store.recordOperationResult(op.id, cancelResult, true);
             releaseOpAndServiceResources(op);
             recordServiceStoppedIfNeeded(op, 'stopped_alive_process');
@@ -427,6 +441,7 @@ export class RecoveryEngine {
             durationMs: calcDurationMs(),
             completedAt: new Date().toISOString(),
           };
+          settleUnfinalizedArtifacts(this.domain, op.id);
           store.recordOperationResult(op.id, deadResult, true);
           releaseOpAndServiceResources(op);
           recordServiceStoppedIfNeeded(op, 'marked_dead');
@@ -581,4 +596,68 @@ export class RecoveryEngine {
 function serviceIdOf(op: Operation): string {
   const suffix = op.id.lastIndexOf('#');
   return suffix === -1 ? op.id : op.id.slice(0, suffix);
+}
+
+/**
+ * Settle any artifacts created by a crashed operation whose process is now confirmed gone.
+ * Streams on-disk content in bounded chunks to avoid OOM on large spill logs; verifies
+ * (dev, ino, birthtimeNs) identity before finalizing; marks missing/replaced files deleted
+ * and unreadable files unknown so artifact ownership invariants (I-ISA-6) always hold.
+ */
+function settleUnfinalizedArtifacts(domain: ExecutionDomain, opId: string): void {
+  const store = domain.getStore();
+  const pending = store
+    .listArtifacts(domain.domainId, ['present'])
+    .filter((art) => art.ownerOperationId === opId && (!art.sha256 || art.sha256.length !== 64 || art.sizeBytes === undefined));
+  const chunkBuf = Buffer.allocUnsafe(64 * 1024);
+
+  for (const art of pending) {
+    const storedIdentity = {
+      path: art.path,
+      dev: art.dev,
+      ino: art.ino,
+      birthtimeNs: art.birthtimeNs,
+    };
+    let fd: number | undefined;
+    try {
+      assertArtifactDirectory(path.dirname(art.path));
+      fd = fs.openSync(art.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const stat = fs.fstatSync(fd, { bigint: true });
+      if (!stat.isFile()) {
+        recordArtifactDeleted(domain, storedIdentity, 'replaced_at_recovery');
+        continue;
+      }
+      const onDisk = artifactIdentity(art.path, stat);
+      if (onDisk.dev !== art.dev || onDisk.ino !== art.ino || onDisk.birthtimeNs !== art.birthtimeNs) {
+        recordArtifactDeleted(domain, storedIdentity, 'replaced_at_recovery');
+        continue;
+      }
+      const hasher = crypto.createHash('sha256');
+      let totalBytes = 0;
+      while (true) {
+        const bytesRead = fs.readSync(fd, chunkBuf, 0, chunkBuf.length, null);
+        if (bytesRead <= 0) break;
+        hasher.update(bytesRead === chunkBuf.length ? chunkBuf : chunkBuf.subarray(0, bytesRead));
+        totalBytes += bytesRead;
+      }
+      recordArtifactFinalized(domain, onDisk, {
+        sha256: hasher.digest('hex'),
+        sizeBytes: totalBytes,
+      });
+    } catch (err: any) {
+      try {
+        if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR' || err?.code === 'ELOOP') {
+          recordArtifactDeleted(domain, storedIdentity, 'missing_at_recovery');
+        } else {
+          recordArtifactUnknown(domain, storedIdentity, `unreadable_at_recovery:${err?.code || 'error'}`);
+        }
+      } catch {}
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch {}
+      }
+    }
+  }
 }

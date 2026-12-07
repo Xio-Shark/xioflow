@@ -4,7 +4,7 @@ import os from 'node:os';
 import { pruneDomainArtifacts } from './domain/artifacts.js';
 import * as capabilities from './domain/capabilities.js';
 import { DomainResources } from './domain/resources.js';
-import { SqliteStore } from './store/sqlite.js';
+import { SqliteStore, type JournalCompactionOptions, type JournalCompactionResult } from './store/sqlite.js';
 import type { PlatformDriver } from './driver/types.js';
 import {
   DomainLockedError,
@@ -510,6 +510,16 @@ export class ExecutionDomain {
   } {
     this.assertNotFenced();
     return pruneDomainArtifacts(this.store, this.domainPath, this.domainId, filter);
+  }
+
+  /**
+   * Crash-consistent SQLite journal & historical operation compaction with WAL checkpointing.
+   * Strictly preserves active operations, unadjudicated indeterminate records/leases/artifacts,
+   * unsettled TX_COMMITTING barriers, live snapshots, and the configured `opId` replay window.
+   */
+  public compactJournal(options?: JournalCompactionOptions): JournalCompactionResult {
+    this.assertNotFenced();
+    return this.store.compactJournal(this.domainId, options);
   }
 
   private assertCapabilityNotFenced(): void {

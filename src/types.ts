@@ -854,3 +854,8 @@ export interface ConfinementDriver {
   wrap(command: import('./driver/types.js').StructuredCommand, writableRoots: string[]): import('./driver/types.js').StructuredCommand;
 }
 
+export type {
+  JournalCompactionOptions,
+  JournalCompactionResult,
+} from './store/sqlite-compaction.js';
+

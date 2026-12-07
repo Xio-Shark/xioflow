@@ -10,7 +10,7 @@ import type {
 
 /** IDs are opaque keys, never path components. Keep existing ordinary filenames readable. */
 export function artifactStem(id: string): string {
-  return /^[A-Za-z0-9_.:@+#-]{1,180}$/.test(id)
+  return id !== '.' && id !== '..' && /^[A-Za-z0-9_.:@+#-]{1,180}$/.test(id)
     ? id
     : `~xio-id-${crypto.createHash('sha256').update(Buffer.from(id, 'utf16le')).digest('hex')}`;
 }
@@ -114,6 +114,10 @@ export function recordArtifactFinalized(domain: ExecutionDomain, artifact: Owned
 
 export function recordArtifactDeleted(domain: ExecutionDomain, artifact: OwnedArtifact, reason: string = 'pruned'): void {
   domain.getStore().markArtifactDeleted(domain.domainId, { ...artifact, path: path.resolve(artifact.path) }, reason);
+}
+
+export function recordArtifactUnknown(domain: ExecutionDomain, artifact: OwnedArtifact, reason: string = 'unreadable'): void {
+  domain.getStore().markArtifactUnknown(domain.domainId, { ...artifact, path: path.resolve(artifact.path) }, reason);
 }
 
 /** Exclusive creation also rejects pre-existing symlinks and hard links without modifying them. */

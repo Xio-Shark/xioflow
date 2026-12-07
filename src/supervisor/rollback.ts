@@ -201,6 +201,19 @@ function allEffectsConfinedToRoots(
   );
   if (stillRunning) return false;
   const eventsSince = snapshot.journalSeq !== undefined ? store.getJournalEvents(domain.domainId, snapshot.journalSeq) : [];
+  // Defense-in-depth: if any compaction ever removed events at or after this snapshot's seq,
+  // we cannot prove all intervening operations were confined.
+  if (
+    snapshot.journalSeq !== undefined &&
+    eventsSince.some(
+      (e) =>
+        e.type === 'JOURNAL_COMPACTED' &&
+        typeof e.payload?.compactedMaxSeq === 'number' &&
+        e.payload.compactedMaxSeq >= snapshot.journalSeq!,
+    )
+  ) {
+    return false;
+  }
   const opResults = eventsSince.filter((e) => e.type === 'OPERATION_RESULT_RECORDED' && e.operationId !== rollbackOpId);
 
   return opResults.every((e) => {

@@ -55,6 +55,19 @@ export function markArtifactDeleted(
   `).run(new Date().toISOString(), reason, domainId, identity.dev, identity.ino, identity.birthtimeNs);
 }
 
+export function markArtifactUnknown(
+  db: DatabaseSync,
+  domainId: string,
+  identity: Pick<ArtifactRecord, 'path' | 'dev' | 'ino' | 'birthtimeNs'>,
+  reason: string,
+): void {
+  db.prepare(`
+    UPDATE artifacts
+    SET deletion_state = 'unknown', deletion_reason = ?
+    WHERE domain_id = ? AND dev = ? AND ino = ? AND birthtime_ns = ?
+  `).run(reason, domainId, identity.dev, identity.ino, identity.birthtimeNs);
+}
+
 function mapArtifactRow(row: any): ArtifactRecord {
   return {
     id: row.artifact_id,

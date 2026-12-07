@@ -24,9 +24,16 @@ import {
 import { assertRequestConfigSnapshot } from '../config/snapshot.js';
 import * as artifacts from './sqlite-artifacts.js';
 import * as capabilities from './sqlite-capabilities.js';
+import {
+  compactDomainJournal,
+  type JournalCompactionOptions,
+  type JournalCompactionResult,
+} from './sqlite-compaction.js';
 import * as journal from './sqlite-journal.js';
 import * as operations from './sqlite-operations.js';
 import * as runs from './sqlite-runs.js';
+
+export type { JournalCompactionOptions, JournalCompactionResult } from './sqlite-compaction.js';
 
 export class SqliteStore {
   private db: DatabaseSync;
@@ -563,6 +570,17 @@ export class SqliteStore {
     });
   }
 
+  public markArtifactUnknown(
+    domainId: string,
+    identity: Pick<ArtifactRecord, 'path' | 'dev' | 'ino' | 'birthtimeNs'>,
+    reason: string = 'unreadable',
+  ): void {
+    this.transaction(() => {
+      this.verifyEpochFencing(domainId);
+      artifacts.markArtifactUnknown(this.db, domainId, identity, reason);
+    });
+  }
+
   public getArtifact(idOrPath: string, domainId?: string): ArtifactRecord | null {
     return artifacts.getArtifact(this.db, idOrPath, domainId);
   }
@@ -608,6 +626,10 @@ export class SqliteStore {
   public revokeCapability(id: string, domainId: string, revokedAt: string): void {
     this.verifyEpochFencing(domainId);
     capabilities.revokeCapability(this.db, id, domainId, revokedAt);
+  }
+
+  public compactJournal(domainId: string, options?: JournalCompactionOptions): JournalCompactionResult {
+    return compactDomainJournal(this.db, this, domainId, options);
   }
 
   public close(): void {
