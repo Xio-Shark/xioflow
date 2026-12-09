@@ -78,7 +78,7 @@ server that does not acquire a domain at startup. Cancellation prevents pending
 or later ISA dispatch; an already dispatched snapshot waits for its actual
 result. The standalone CLI has no automatic side-effect binding.
 
-Follow the [installation steps](../README.md#1-install-and-check-the-host) for a
+Follow the [installation steps](../README.en.md#1-install-and-check-the-host) for a
 release or the build from this checkout.
 
 Then supervise your first command — one call, bounded output, causal tracking:

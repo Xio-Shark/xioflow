@@ -11,7 +11,7 @@ const root = path.resolve(import.meta.dirname, '..');
 
 const DOC_FILES = [
   'README.md',
-  'README.zh-CN.md',
+  'README.en.md',
   'CHANGELOG.md',
   'docs/GUIDE.md',
   'docs/GUIDE.zh-CN.md',

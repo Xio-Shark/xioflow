@@ -59,7 +59,7 @@ XIO-ISA SDK 的 **preview** 入口为 `@xioflow/kernel/isa`。`xio plan --input 
 
 宿主必须完成执行域/监督器/工作区绑定并提供持久化 capability。`programId` 指向既有 Run；带副作用的操作要求 Run 处于 `running` 状态。适配器不会代签 capability、创建替代 Run 或重新打开已终结 Run。MCP 宿主可传 `isaOnly: true` 启动只暴露 `execute` 的轻量服务（启动时不占用执行域）。取消请求会阻止待派发及后续 ISA 调度；已经派发中的 snapshot 会等待其真实结果返回。独立 CLI 默认不自动绑定副作用执行。
 
-按[安装步骤](../README.zh-CN.md#1-安装并检查宿主)使用发行版或当前源码构建。
+按[安装步骤](../README.md#1-安装并检查宿主)使用发行版或当前源码构建。
 
 随后只需一次调用即可监督第一条命令——自带输出上限控制与因果依赖追踪：
 
