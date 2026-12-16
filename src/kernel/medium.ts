@@ -32,6 +32,7 @@ import { SessionView, type SessionViewOptions } from './session-view.js';
 import type {
   AdjudicateSyscallRequest,
   AdjudicateSyscallResult,
+  AwaitCondition,
   AwaitSyscallRequest,
   AwaitSyscallResult,
   BlobSyscallRequest,
@@ -53,6 +54,25 @@ import type {
 const execFileAsync = promisify(execFile);
 const DEFAULT_PRUNE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_NODE_TIMER_MS = 2_147_483_647;
+
+function maxConditionTimerMs(cond: AwaitCondition): number | undefined {
+  if (cond.kind === 'timer') {
+    return typeof cond.durationMs === 'number' && Number.isFinite(cond.durationMs) && cond.durationMs >= 0
+      ? cond.durationMs
+      : undefined;
+  }
+  if (cond.kind === 'any' || cond.kind === 'all') {
+    let max: number | undefined;
+    for (const sub of cond.conditions) {
+      const subMax = maxConditionTimerMs(sub);
+      if (subMax !== undefined && (max === undefined || subMax > max)) {
+        max = subMax;
+      }
+    }
+    return max;
+  }
+  return undefined;
+}
 const MAX_RETAINED_SESSIONS = 256;
 const DEFAULT_AUTO_COMPACT_EVERY_OPS = 250;
 const DEFAULT_MIN_RETAINED_OPS = 256;
@@ -98,6 +118,7 @@ export class KernelMedium implements OsMedium {
   private readonly activeForkTxIds = new Set<string>();
   private readonly activeForkDirNames = new Set<string>();
   private readonly closeAbortController = new AbortController();
+  private readonly idleSleepReleaseFns = new Set<() => void>();
   private readonly taskId: string;
   private activeRunId: string;
   private runSeq = 0;
@@ -192,6 +213,12 @@ export class KernelMedium implements OsMedium {
       ),
       walCheckpointBytes: Math.max(0, options.compaction?.walCheckpointBytes ?? DEFAULT_WAL_CHECKPOINT_BYTES),
       vacuum: options.compaction?.vacuum ?? 'auto',
+      protectedEventTypes: options.compaction?.protectedEventTypes
+        ? Array.from(options.compaction.protectedEventTypes)
+        : [],
+      preserveLatestEventTypes: options.compaction?.preserveLatestEventTypes
+        ? Array.from(options.compaction.preserveLatestEventTypes)
+        : [],
     };
     const blobsDirRaw = path.join(this.domain.domainPath, 'blobs');
     const forksDirRaw = path.join(this.domain.domainPath, 'forks');
@@ -340,6 +367,8 @@ export class KernelMedium implements OsMedium {
           maxRetainedNonOpEvents: this.compactionPolicy.maxRetainedNonOpEvents,
           walCheckpointBytes: this.compactionPolicy.walCheckpointBytes,
           vacuum: this.compactionPolicy.vacuum,
+          protectedEventTypes: this.compactionPolicy.protectedEventTypes,
+          preserveLatestEventTypes: this.compactionPolicy.preserveLatestEventTypes,
           protectedOpIds: this.collectProtectedOpIds(),
           protectedTxIds: this.activeForkTxIds,
           pruneEvictedArtifacts: true,
@@ -404,7 +433,12 @@ export class KernelMedium implements OsMedium {
     if (this.closing || this.closed) {
       throw new Error('KernelMedium is closed');
     }
-    const timeoutMs = req.timeoutMs ?? 15_000;
+    const inferredTimerMs = maxConditionTimerMs(req.condition);
+    const defaultTimeoutMs =
+      req.condition.kind === 'timer'
+        ? (inferredTimerMs ?? 15_000)
+        : Math.max(15_000, inferredTimerMs ?? 0);
+    const timeoutMs = req.timeoutMs ?? defaultTimeoutMs;
     if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_NODE_TIMER_MS) {
       throw new RangeError(`timeoutMs must be a finite number between 0 and ${MAX_NODE_TIMER_MS}`);
     }
@@ -774,6 +808,8 @@ export class KernelMedium implements OsMedium {
         maxRetainedNonOpEvents: this.compactionPolicy.maxRetainedNonOpEvents,
         walCheckpointBytes: this.compactionPolicy.walCheckpointBytes,
         vacuum: options?.vacuum ?? this.compactionPolicy.vacuum,
+        protectedEventTypes: options?.protectedEventTypes ?? this.compactionPolicy.protectedEventTypes,
+        preserveLatestEventTypes: options?.preserveLatestEventTypes ?? this.compactionPolicy.preserveLatestEventTypes,
         nowMs: now,
         protectedOpIds: this.collectProtectedOpIds(),
         protectedTxIds: this.activeForkTxIds,
@@ -796,9 +832,29 @@ export class KernelMedium implements OsMedium {
     };
   }
 
+  public acquireIdleSleepGuard(reason?: string): () => void {
+    if (this.closing || this.closed) {
+      return () => {};
+    }
+    const domainRelease = this.domain.acquireIdleSleepGuard(reason);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      this.idleSleepReleaseFns.delete(release);
+      domainRelease();
+    };
+    this.idleSleepReleaseFns.add(release);
+    return release;
+  }
+
   public close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
+    for (const release of [...this.idleSleepReleaseFns]) {
+      release();
+    }
+    this.idleSleepReleaseFns.clear();
     if (this.pendingAutoCompact) {
       clearImmediate(this.pendingAutoCompact);
       this.pendingAutoCompact = null;

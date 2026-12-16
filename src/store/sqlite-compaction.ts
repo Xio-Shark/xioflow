@@ -13,6 +13,10 @@ export interface JournalCompactionOptions {
   maxRetainedOperations?: number;
   /** Maximum retained terminal non-operation journal events (default 1000). */
   maxRetainedNonOpEvents?: number;
+  /** Non-operation journal event types whose full history must not be evicted by count/age compaction. */
+  protectedEventTypes?: ReadonlySet<string> | readonly string[];
+  /** Non-operation journal event types whose latest entry per type is preserved from count/age eviction. */
+  preserveLatestEventTypes?: ReadonlySet<string> | readonly string[];
   /** Reference clock in epoch ms (default `Date.now()`). */
   nowMs?: number;
   /** Operation IDs currently held in memory by the host that must not be compacted. */
@@ -566,9 +570,29 @@ export function compactDomainJournal(
           .all(domainId) as Array<{ id: string }>
       ).map((r) => r.id),
     );
+    const protectedTypeSet = toStringSet(options?.protectedEventTypes);
+    const preserveLatestTypeSet = toStringSet(options?.preserveLatestEventTypes);
+    const seenLatestTypes = new Set<string>();
+    const protectedRunIds = new Set<string>();
+    if (preserveLatestTypeSet.size > 0) {
+      const ph = placeholders(preserveLatestTypeSet.size);
+      const newerRows = db
+        .prepare(`
+          SELECT DISTINCT type
+          FROM journal_events
+          WHERE domain_id = ?
+            AND seq >= ?
+            AND type IN (${ph})
+        `)
+        .all(domainId, safeSeqLimit, ...preserveLatestTypeSet) as Array<{ type: string }>;
+      for (const row of newerRows) {
+        seenLatestTypes.add(row.type);
+      }
+    }
+
     const nonOpRows = db
       .prepare(`
-        SELECT seq, run_id, timestamp
+        SELECT seq, run_id, type, timestamp
         FROM journal_events
         WHERE domain_id = ?
           AND operation_id IS NULL
@@ -580,12 +604,23 @@ export function compactDomainJournal(
       .all(domainId, safeSeqLimit) as Array<{
       seq: number;
       run_id: string | null;
+      type: string;
       timestamp: string;
     }>;
     const minRetainedMisc = Math.min(32, maxNonOpEvents);
     const evictMiscSeqs: number[] = [];
     let keptMisc = 0;
     for (const row of nonOpRows) {
+      const isProtectedType = protectedTypeSet.has(row.type);
+      const isLatestPreserved =
+        !isProtectedType && preserveLatestTypeSet.has(row.type) && !seenLatestTypes.has(row.type);
+      if (preserveLatestTypeSet.has(row.type)) {
+        seenLatestTypes.add(row.type);
+      }
+      if (isProtectedType || isLatestPreserved) {
+        if (row.run_id) protectedRunIds.add(row.run_id);
+        continue;
+      }
       if (row.run_id && activeRunIds.has(row.run_id)) continue;
       keptMisc += 1;
       if (keptMisc <= minRetainedMisc) continue;
@@ -628,6 +663,7 @@ export function compactDomainJournal(
     const evictRunIds: string[] = [];
     for (let i = 0; i < emptyRuns.length; i += 1) {
       const r = emptyRuns[i]!;
+      if (protectedRunIds.has(r.id)) continue;
       if (i < minRetainedRuns) continue;
       const tsMs = Date.parse(r.ref_ts);
       const expired = maxAgeMs === 0 || (Number.isFinite(tsMs) && nowMs - tsMs >= maxAgeMs);
@@ -790,4 +826,8 @@ export function compactDomainJournal(
     walSizeBeforeBytes: beforeSizes.walBytes,
     walSizeAfterBytes: afterSizes.walBytes,
   };
+}
+
+function toStringSet(values?: ReadonlySet<string> | readonly string[]): Set<string> {
+  return values ? new Set(values) : new Set();
 }

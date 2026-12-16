@@ -34,7 +34,8 @@ export type LeafAwaitCondition =
       pattern: string;
       stream?: 'stdout' | 'stderr' | 'any';
     }
-  | { kind: 'file_change'; path: string; sinceRev?: string; opId?: string };
+  | { kind: 'file_change'; path: string; sinceRev?: string; opId?: string }
+  | { kind: 'timer'; durationMs: number };
 
 export type AwaitCondition =
   | LeafAwaitCondition
@@ -372,6 +373,10 @@ export interface KernelCompactionPolicy {
   maxAgeMs?: number;
   /** Maximum retained terminal non-operation journal events (default `1000`). */
   maxRetainedNonOpEvents?: number;
+  /** Non-operation journal event types whose full history must not be evicted by compaction. */
+  protectedEventTypes?: ReadonlySet<string> | readonly string[];
+  /** Non-operation journal event types whose latest entry per type is preserved from compaction. */
+  preserveLatestEventTypes?: ReadonlySet<string> | readonly string[];
   /** WAL size threshold in bytes triggering `PRAGMA wal_checkpoint(TRUNCATE)` (default 4 MiB). */
   walCheckpointBytes?: number;
   /** Run SQLite VACUUM during compaction (`'auto' | true | false`, default `'auto'`). */
@@ -402,6 +407,10 @@ export interface KernelPruneOptions {
   maxRetainedOperations?: number;
   /** Run SQLite VACUUM (`true | false | 'auto'`, default `'auto'`). */
   vacuum?: boolean | 'auto';
+  /** Non-operation journal event types whose full history must not be evicted by compaction. */
+  protectedEventTypes?: ReadonlySet<string> | readonly string[];
+  /** Non-operation journal event types whose latest entry per type is preserved from compaction. */
+  preserveLatestEventTypes?: ReadonlySet<string> | readonly string[];
 }
 
 export interface KernelPruneResult {
@@ -423,5 +432,6 @@ export interface OsMedium {
   blob(req: BlobSyscallRequest): Promise<BlobSyscallResult>;
   observe(req?: ObserveSyscallRequest): Promise<ObserveSyscallResult>;
   adjudicate(req: AdjudicateSyscallRequest): Promise<AdjudicateSyscallResult>;
+  acquireIdleSleepGuard?(reason?: string): () => void;
   close(): Promise<void>;
 }

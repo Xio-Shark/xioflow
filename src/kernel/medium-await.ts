@@ -49,6 +49,19 @@ function validateAndCollectBaselines(
   if (cond.kind === 'file_change') {
     const { absPath } = context.getSession().resolveWorkspacePath(cond.path);
     baselines.set(cond, cond.sinceRev ?? readDiskSnapshot(absPath).rev);
+    return;
+  }
+  if (cond.kind === 'timer') {
+    if (
+      typeof cond.durationMs !== 'number' ||
+      !Number.isFinite(cond.durationMs) ||
+      cond.durationMs < 0 ||
+      cond.durationMs > 2_147_483_647
+    ) {
+      throw new RangeError(
+        `await timer requires a finite durationMs between 0 and 2147483647, got ${String(cond.durationMs)}`,
+      );
+    }
   }
 }
 
@@ -215,8 +228,11 @@ async function evaluateNode(
   if (cond.kind === 'process_exit') {
     return evaluateProcessExit(context, cond, deadline, startMs, signal);
   }
+  if (cond.kind === 'timer') {
+    return evaluateTimer(cond, deadline, startMs, signal);
+  }
 
-  const leafCond: Exclude<LeafAwaitCondition, { kind: 'process_exit' }> = cond;
+  const leafCond: Exclude<LeafAwaitCondition, { kind: 'process_exit' } | { kind: 'timer' }> = cond;
   const baselineRev = baselines.get(leafCond);
 
   while (true) {
@@ -340,6 +356,51 @@ async function evaluateProcessExit(
   return { status: 'timeout', durationMs: Date.now() - startMs };
 }
 
+async function evaluateTimer(
+  cond: Extract<LeafAwaitCondition, { kind: 'timer' }>,
+  deadline: number,
+  startMs: number,
+  signal?: AbortSignal,
+): Promise<AwaitOutcome> {
+  if (signal?.aborted) {
+    return { status: 'cancelled', durationMs: Date.now() - startMs, detail: 'Await cancelled' };
+  }
+  const targetMs = startMs + cond.durationMs;
+  const waitUntilMs = Math.min(deadline, targetMs);
+  const willTimeout = deadline < targetMs;
+  const delayMs = Math.max(0, waitUntilMs - Date.now());
+  if (delayMs > 0) {
+    const cancelled = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (aborted: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        resolve(aborted);
+      };
+      const onAbort = () => finish(true);
+      const timer = setTimeout(() => finish(false), delayMs);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) {
+        finish(true);
+      }
+    });
+    if (cancelled || signal?.aborted) {
+      return { status: 'cancelled', durationMs: Date.now() - startMs, detail: 'Await cancelled' };
+    }
+  }
+  if (willTimeout) {
+    return { status: 'timeout', durationMs: Date.now() - startMs };
+  }
+  return {
+    status: 'satisfied',
+    satisfiedCondition: 'timer',
+    durationMs: Date.now() - startMs,
+    detail: `Timer elapsed after ${cond.durationMs}ms`,
+  };
+}
+
 function waitForNextPollOrEvent(
   waitMs: number,
   boundBg: BackgroundManagedProcess | undefined,
@@ -425,7 +486,7 @@ function matchBackgroundOutput(
 
 async function probeSingleCondition(
   context: AwaitContext,
-  cond: Exclude<LeafAwaitCondition, { kind: 'process_exit' }>,
+  cond: Exclude<LeafAwaitCondition, { kind: 'process_exit' } | { kind: 'timer' }>,
   baselineFileRev?: string,
   remainingMs: number = 500,
   signal?: AbortSignal,

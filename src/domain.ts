@@ -4,6 +4,7 @@ import os from 'node:os';
 import { pruneDomainArtifacts } from './domain/artifacts.js';
 import * as capabilities from './domain/capabilities.js';
 import { DomainResources } from './domain/resources.js';
+import { IdleSleepCoordinator } from './driver/idle-sleep.js';
 import { SqliteStore, type JournalCompactionOptions, type JournalCompactionResult } from './store/sqlite.js';
 import type { PlatformDriver } from './driver/types.js';
 import {
@@ -52,6 +53,7 @@ export class ExecutionDomain {
   private ownerRecord!: OwnerRecord;
   private driver?: PlatformDriver;
   private readonly resources: DomainResources;
+  private readonly idleSleep = new IdleSleepCoordinator();
   private heartbeatInterval: NodeJS.Timeout | null = null;
   private isFenced: boolean = false;
 
@@ -513,6 +515,17 @@ export class ExecutionDomain {
   }
 
   /**
+   * Acquire a reference-counted OS idle-sleep guard while long-horizon work or waits are active.
+   * Returned release callback is idempotent; any remaining guards release on `close()`.
+   */
+  public acquireIdleSleepGuard(reason?: string): () => void {
+    if (this.isClosed()) {
+      return () => {};
+    }
+    return this.idleSleep.acquire(reason);
+  }
+
+  /**
    * Crash-consistent SQLite journal & historical operation compaction with WAL checkpointing.
    * Strictly preserves active operations, unadjudicated indeterminate records/leases/artifacts,
    * unsettled TX_COMMITTING barriers, live snapshots, and the configured `opId` replay window.
@@ -595,6 +608,7 @@ export class ExecutionDomain {
   }
 
   public close(): void {
+    this.idleSleep.close();
     this.resources.close();
 
     if (this.heartbeatInterval) {

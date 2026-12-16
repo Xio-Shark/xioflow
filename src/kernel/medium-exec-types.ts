@@ -503,6 +503,7 @@ export function bindAwaitOpId(cond: AwaitCondition, opId: string): AwaitConditio
     };
   }
   if (cond.kind === 'process_exit') return { ...cond, opId: cond.opId || opId };
+  if (cond.kind === 'timer') return cond;
   return { ...cond, opId: cond.opId || opId };
 }
 
